@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
+import { requireAuthForApi } from "./auth/middleware.js";
 import { type AppEnv, handleError, handleNotFound, requestId } from "./http/errors.js";
+import { authRoutes } from "./routes/auth.js";
 import { cardsRoutes } from "./routes/cards.js";
 import { homeRoutes } from "./routes/home.js";
 import { llmRoutes } from "./routes/llm.js";
@@ -25,6 +27,10 @@ app.use(
 
 app.get("/health", (c) => c.json({ ok: true, service: "recall-api" }));
 
+// Todo /api/* exige token, menos registrar/login/refresh/logout.
+app.use("/api/*", requireAuthForApi);
+
+app.route("/api/auth", authRoutes);
 app.route("/api/home", homeRoutes);
 app.route("/api/cards", cardsRoutes);
 app.route("/api/llm", llmRoutes);

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Context, ErrorHandler, MiddlewareHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
-export type AppEnv = { Variables: { requestId: string } };
+/** `userId` só existe depois do `requireAuth` (rotas protegidas). */
+export type AppEnv = { Variables: { requestId: string; userId: string } };
 
 export type AppErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502;
 
