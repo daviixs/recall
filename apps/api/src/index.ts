@@ -1,3 +1,4 @@
+import "./timezone.js";
 import { config as loadEnv } from "dotenv";
 import { serve } from "@hono/node-server";
 import { app } from "./app.js";

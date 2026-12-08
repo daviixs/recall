@@ -24,13 +24,14 @@ import {
   loadStudiedDateKeys,
 } from "./home-calendar.js";
 
-function isSameUtcDay(iso: string | null | undefined, now: Date): boolean {
+/** Mesmo dia no fuso local do servidor (ver `timezone.ts`). */
+function isSameLocalDay(iso: string | null | undefined, now: Date): boolean {
   if (!iso) return false;
   const d = new Date(iso);
   return (
-    d.getUTCFullYear() === now.getUTCFullYear() &&
-    d.getUTCMonth() === now.getUTCMonth() &&
-    d.getUTCDate() === now.getUTCDate()
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
   );
 }
 
@@ -46,7 +47,7 @@ export function buildTodayPlan(
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
   const reviewedToday = library.cards.filter((c) =>
-    isSameUtcDay(c.lastReviewedAt, now),
+    isSameLocalDay(c.lastReviewedAt, now),
   ).length;
 
   const queue = items.filter(
