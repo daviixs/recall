@@ -1,5 +1,7 @@
+import { decrypt, encrypt } from "../../security/crypto.js";
 import { getDb } from "../client.js";
 
+/** `title`/`detail` já decifrados (cifra só dentro do repo). */
 export type GoalRow = {
   id: string;
   title: string;
@@ -11,37 +13,42 @@ export type GoalRow = {
   is_archived: number;
 };
 
-export function listGoalRows(includeArchived = false): GoalRow[] {
-  if (includeArchived) {
-    return getDb()
-      .prepare("SELECT * FROM goals ORDER BY created_at DESC")
-      .all() as GoalRow[];
-  }
-  return getDb()
-    .prepare(
-      "SELECT * FROM goals WHERE is_archived = 0 ORDER BY created_at DESC",
-    )
-    .all() as GoalRow[];
+const GOAL_COLUMNS =
+  "id, title, detail, target_per_week, current_streak, best_streak, created_at, is_archived";
+
+function fromDb(row: GoalRow): GoalRow {
+  return { ...row, title: decrypt(row.title), detail: decrypt(row.detail) };
 }
 
-export function getGoalRow(id: string): GoalRow | null {
+export function listGoalRows(userId: string, includeArchived = false): GoalRow[] {
+  const sql = includeArchived
+    ? `SELECT ${GOAL_COLUMNS} FROM goals WHERE user_id = ? ORDER BY created_at DESC`
+    : `SELECT ${GOAL_COLUMNS} FROM goals WHERE user_id = ? AND is_archived = 0
+       ORDER BY created_at DESC`;
+  const rows = getDb().prepare(sql).all(userId) as GoalRow[];
+  return rows.map(fromDb);
+}
+
+export function getGoalRow(userId: string, id: string): GoalRow | null {
   const row = getDb()
-    .prepare("SELECT * FROM goals WHERE id = ?")
-    .get(id) as GoalRow | undefined;
-  return row ?? null;
+    .prepare(`SELECT ${GOAL_COLUMNS} FROM goals WHERE id = ? AND user_id = ?`)
+    .get(id, userId) as GoalRow | undefined;
+  return row ? fromDb(row) : null;
 }
 
-export function insertGoal(row: GoalRow): void {
+export function insertGoal(userId: string, row: GoalRow): void {
   getDb()
     .prepare(
       `INSERT INTO goals (
-         id, title, detail, target_per_week, current_streak, best_streak, created_at, is_archived
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         id, user_id, title, detail, target_per_week, current_streak, best_streak,
+         created_at, is_archived
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       row.id,
-      row.title,
-      row.detail,
+      userId,
+      encrypt(row.title),
+      encrypt(row.detail),
       row.target_per_week,
       row.current_streak,
       row.best_streak,
@@ -51,6 +58,7 @@ export function insertGoal(row: GoalRow): void {
 }
 
 export function updateGoalRow(
+  userId: string,
   id: string,
   patch: {
     title?: string;
@@ -61,7 +69,7 @@ export function updateGoalRow(
     is_archived?: number;
   },
 ): void {
-  const current = getGoalRow(id);
+  const current = getGoalRow(userId, id);
   if (!current) return;
   getDb()
     .prepare(
@@ -72,47 +80,53 @@ export function updateGoalRow(
          current_streak = ?,
          best_streak = ?,
          is_archived = ?
-       WHERE id = ?`,
+       WHERE id = ? AND user_id = ?`,
     )
     .run(
-      patch.title ?? current.title,
-      patch.detail ?? current.detail,
+      encrypt(patch.title ?? current.title),
+      encrypt(patch.detail ?? current.detail),
       patch.target_per_week ?? current.target_per_week,
       patch.current_streak ?? current.current_streak,
       patch.best_streak ?? current.best_streak,
       patch.is_archived ?? current.is_archived,
       id,
+      userId,
     );
 }
 
-export function listCompletions(goalId: string): string[] {
+export function listCompletions(userId: string, goalId: string): string[] {
   const rows = getDb()
     .prepare(
-      "SELECT day FROM goal_completions WHERE goal_id = ? ORDER BY day DESC",
+      `SELECT day FROM goal_completions
+       WHERE goal_id = ? AND user_id = ? ORDER BY day DESC`,
     )
-    .all(goalId) as Array<{ day: string }>;
+    .all(goalId, userId) as Array<{ day: string }>;
   return rows.map((r) => r.day);
 }
 
-export function hasCompletion(goalId: string, day: string): boolean {
+export function hasCompletion(userId: string, goalId: string, day: string): boolean {
   const row = getDb()
     .prepare(
-      "SELECT 1 AS ok FROM goal_completions WHERE goal_id = ? AND day = ?",
+      `SELECT 1 AS ok FROM goal_completions
+       WHERE goal_id = ? AND user_id = ? AND day = ?`,
     )
-    .get(goalId, day) as { ok: number } | undefined;
+    .get(goalId, userId, day) as { ok: number } | undefined;
   return Boolean(row);
 }
 
-export function addCompletion(goalId: string, day: string): void {
+/** Chame só depois de `assertOwner("goals", goalId, userId)`. */
+export function addCompletion(userId: string, goalId: string, day: string): void {
   getDb()
     .prepare(
-      `INSERT OR IGNORE INTO goal_completions (goal_id, day) VALUES (?, ?)`,
+      `INSERT OR IGNORE INTO goal_completions (goal_id, user_id, day) VALUES (?, ?, ?)`,
     )
-    .run(goalId, day);
+    .run(goalId, userId, day);
 }
 
-export function removeCompletion(goalId: string, day: string): void {
+export function removeCompletion(userId: string, goalId: string, day: string): void {
   getDb()
-    .prepare("DELETE FROM goal_completions WHERE goal_id = ? AND day = ?")
-    .run(goalId, day);
+    .prepare(
+      "DELETE FROM goal_completions WHERE goal_id = ? AND user_id = ? AND day = ?",
+    )
+    .run(goalId, userId, day);
 }

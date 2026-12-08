@@ -28,10 +28,11 @@ type DbRow = {
   ends_at_ms: number | null;
 };
 
-export function loadPomodoro(): PomodoroRow {
+/** Linha do usuário; cria a padrão (25/5, foco, 25:00) na primeira leitura. */
+export function loadPomodoro(userId: string): PomodoroRow {
   const row = getDb()
-    .prepare("SELECT * FROM pomodoro WHERE id = 1")
-    .get() as DbRow | undefined;
+    .prepare("SELECT * FROM pomodoro WHERE user_id = ?")
+    .get(userId) as DbRow | undefined;
 
   if (!row) {
     const settings = DEFAULT_POMODORO_SETTINGS;
@@ -45,7 +46,7 @@ export function loadPomodoro(): PomodoroRow {
       completedFocusSessions: 0,
       endsAtMs: null,
     };
-    savePomodoro(initial);
+    savePomodoro(userId, initial);
     return initial;
   }
 
@@ -61,14 +62,14 @@ export function loadPomodoro(): PomodoroRow {
   };
 }
 
-export function savePomodoro(state: PomodoroRow): void {
+export function savePomodoro(userId: string, state: PomodoroRow): void {
   getDb()
     .prepare(
       `INSERT INTO pomodoro (
-         id, focus_minutes, break_minutes, phase, remaining_seconds,
+         user_id, focus_minutes, break_minutes, phase, remaining_seconds,
          is_running, selected_task_id, completed_focus_sessions, ends_at_ms
-       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
          focus_minutes = excluded.focus_minutes,
          break_minutes = excluded.break_minutes,
          phase = excluded.phase,
@@ -79,6 +80,7 @@ export function savePomodoro(state: PomodoroRow): void {
          ends_at_ms = excluded.ends_at_ms`,
     )
     .run(
+      userId,
       state.focusMinutes,
       state.breakMinutes,
       state.phase,

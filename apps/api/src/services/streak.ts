@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertOwner } from "../db/ownership.js";
 import {
   addCompletion,
   getGoalRow,
@@ -8,7 +9,9 @@ import {
   listGoalRows,
   removeCompletion,
   updateGoalRow,
+  type GoalRow,
 } from "../db/repos/streak.js";
+import { notFound } from "../http/errors.js";
 import type {
   CreateGoalBody,
   StreakSummary,
@@ -61,11 +64,10 @@ export function calculateStreak(
 }
 
 function toPublicGoal(
-  row: ReturnType<typeof getGoalRow>,
+  row: GoalRow,
   completedDates: string[],
   todayKey: string,
-): StudyGoal | null {
-  if (!row) return null;
+): StudyGoal {
   return {
     id: row.id,
     title: row.title,
@@ -80,22 +82,30 @@ function toPublicGoal(
   };
 }
 
-function loadGoal(id: string, now = new Date()): StudyGoal | null {
-  const row = getGoalRow(id);
-  if (!row) return null;
-  const completedDates = listCompletions(id);
+function loadGoal(userId: string, id: string, now = new Date()): StudyGoal {
+  const row = getGoalRow(userId, id);
+  if (!row) throw notFound("essa meta");
+  const completedDates = listCompletions(userId, id);
   return toPublicGoal(row, completedDates, toDayKey(now));
 }
 
-export function getStreakSummary(now = new Date()): StreakSummary {
+/** 404 se não existe (ou está arquivada, quando `allowArchived` é falso), 403 se é de outro usuário. */
+function ownedGoalRow(
+  userId: string,
+  id: string,
+  allowArchived: boolean,
+): GoalRow {
+  assertOwner("goals", id, userId);
+  const row = getGoalRow(userId, id);
+  if (!row || (!allowArchived && row.is_archived)) throw notFound("essa meta");
+  return row;
+}
+
+export function getStreakSummary(userId: string, now = new Date()): StreakSummary {
   const todayKey = toDayKey(now);
-  const rows = listGoalRows(false);
-  const goals = rows
-    .map((row) => {
-      const completedDates = listCompletions(row.id);
-      return toPublicGoal(row, completedDates, todayKey);
-    })
-    .filter((g): g is StudyGoal => g != null);
+  const goals = listGoalRows(userId, false).map((row) =>
+    toPublicGoal(row, listCompletions(userId, row.id), todayKey),
+  );
 
   return {
     longestCurrentStreak: goals.reduce(
@@ -108,10 +118,14 @@ export function getStreakSummary(now = new Date()): StreakSummary {
   };
 }
 
-export function createGoal(body: CreateGoalBody, now = new Date()): StudyGoal {
+export function createGoal(
+  userId: string,
+  body: CreateGoalBody,
+  now = new Date(),
+): StudyGoal {
   const id = randomUUID();
   const createdAt = now.toISOString();
-  insertGoal({
+  insertGoal(userId, {
     id,
     title: body.title.trim(),
     detail: (body.detail ?? "").trim(),
@@ -121,53 +135,54 @@ export function createGoal(body: CreateGoalBody, now = new Date()): StudyGoal {
     created_at: createdAt,
     is_archived: 0,
   });
-  const goal = loadGoal(id, now);
-  if (!goal) throw new Error("goal_create_failed");
-  return goal;
+  return loadGoal(userId, id, now);
 }
 
 export function updateGoal(
+  userId: string,
   id: string,
   body: UpdateGoalBody,
   now = new Date(),
-): StudyGoal | null {
-  const row = getGoalRow(id);
-  if (!row || row.is_archived) return null;
-  updateGoalRow(id, {
+): StudyGoal {
+  ownedGoalRow(userId, id, false);
+  updateGoalRow(userId, id, {
     title: body.title?.trim(),
     detail: body.detail?.trim(),
     target_per_week: body.targetPerWeek,
   });
-  return loadGoal(id, now);
+  return loadGoal(userId, id, now);
 }
 
-export function archiveGoal(id: string, now = new Date()): StudyGoal | null {
-  const row = getGoalRow(id);
-  if (!row) return null;
-  updateGoalRow(id, { is_archived: 1 });
-  return loadGoal(id, now);
+export function archiveGoal(
+  userId: string,
+  id: string,
+  now = new Date(),
+): StudyGoal {
+  ownedGoalRow(userId, id, true);
+  updateGoalRow(userId, id, { is_archived: 1 });
+  return loadGoal(userId, id, now);
 }
 
 export function toggleGoalToday(
+  userId: string,
   id: string,
   now = new Date(),
-): StudyGoal | null {
-  const row = getGoalRow(id);
-  if (!row || row.is_archived) return null;
+): StudyGoal {
+  const row = ownedGoalRow(userId, id, false);
 
   const todayKey = toDayKey(now);
-  if (hasCompletion(id, todayKey)) {
-    removeCompletion(id, todayKey);
+  if (hasCompletion(userId, id, todayKey)) {
+    removeCompletion(userId, id, todayKey);
   } else {
-    addCompletion(id, todayKey);
+    addCompletion(userId, id, todayKey);
   }
 
-  const completed = listCompletions(id);
+  const completed = listCompletions(userId, id);
   const streak = calculateStreak(new Set(completed), now);
-  updateGoalRow(id, {
+  updateGoalRow(userId, id, {
     current_streak: streak,
     best_streak: Math.max(row.best_streak, streak),
   });
 
-  return loadGoal(id, now);
+  return loadGoal(userId, id, now);
 }

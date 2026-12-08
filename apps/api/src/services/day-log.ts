@@ -57,11 +57,11 @@ export function recordDayEvent(userId: string, input: {
   });
 }
 
-function goalsCompletedOn(day: string): DayDetail["completedGoals"] {
-  const goals = listGoalRows(false);
+function goalsCompletedOn(userId: string, day: string): DayDetail["completedGoals"] {
+  const goals = listGoalRows(userId, false);
   const out: DayDetail["completedGoals"] = [];
   for (const goal of goals) {
-    const days = listCompletions(goal.id);
+    const days = listCompletions(userId, goal.id);
     if (days.includes(day)) {
       out.push({
         id: goal.id,
@@ -127,7 +127,7 @@ export async function getDayDetail(
 
   const dayFolder = await resolveDayFolder(dateKey);
   const vaultNotes = await vaultNotesForDay(dayFolder);
-  const completedGoals = goalsCompletedOn(dateKey);
+  const completedGoals = goalsCompletedOn(userId, dateKey);
 
   return {
     date: dateKey,
