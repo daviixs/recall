@@ -11,7 +11,6 @@ describe("generatePack client_day", () => {
   before(async () => {
     cleanup = setupTestDb();
     process.env.LLM_PROVIDER = "mock";
-    delete process.env.ESTUDOS_ROOT;
     ({ userId } = await registerUser());
   });
 

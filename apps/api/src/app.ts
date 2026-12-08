@@ -9,7 +9,6 @@ import { homeRoutes } from "./routes/home.js";
 import { llmRoutes } from "./routes/llm.js";
 import { pomodoroRoutes } from "./routes/pomodoro.js";
 import { streakRoutes } from "./routes/streak.js";
-import { vaultRoutes } from "./routes/vault.js";
 
 export const app = new Hono<AppEnv>();
 
@@ -35,7 +34,6 @@ app.route("/api/home", homeRoutes);
 app.route("/api/cards", cardsRoutes);
 app.route("/api/llm", llmRoutes);
 app.route("/api/pomodoro", pomodoroRoutes);
-app.route("/api/vault", vaultRoutes);
 app.route("/api/streak", streakRoutes);
 
 app.notFound(handleNotFound);

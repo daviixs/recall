@@ -1,23 +1,20 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { upstreamFailed } from "../http/errors.js";
+import { type AppEnv, upstreamFailed } from "../http/errors.js";
 import { validate } from "../http/validate.js";
 import { PROVIDER_CATALOG } from "../llm/catalog.js";
-import { loadLlmConfig } from "../llm/config.js";
 import { connectProvider } from "../llm/connect.js";
-import {
-  getLlmStatus,
-  listProviders,
-  setActiveProvider,
-  setProviderModel,
-} from "../llm/registry.js";
-import {
-  clearRuntimeApiKey,
-  setRuntimeApiKey,
-} from "../llm/runtime-keys.js";
+import { getLlmStatus, listProviders, resolveApiKey } from "../llm/registry.js";
 import type { LlmProviderId } from "../llm/types.js";
+import {
+  clearUserKey,
+  setUserKey,
+  setUserModel,
+  setUserProvider,
+} from "../llm/user-llm-repo.js";
 
-export const llmRoutes = new Hono();
+/** IA por usuário: provider, modelo e key (cifrada) ficam em `user_llm`. */
+export const llmRoutes = new Hono<AppEnv>();
 
 const providerIds = [
   "mock",
@@ -41,11 +38,11 @@ const clearKeyBodySchema = z.object({
 });
 
 /** Lista providers + qual está ativo / com key (sem ecoar a key). */
-llmRoutes.get("/providers", (c) => c.json(getLlmStatus()));
+llmRoutes.get("/providers", (c) => c.json(getLlmStatus(c.get("userId"))));
 
 llmRoutes.get("/catalog", (c) => c.json({ providers: listProviders() }));
 
-/** Troca provider em runtime (MVP em memória). */
+/** Troca o provider ativo do usuário. */
 llmRoutes.post(
   "/provider",
   validate(
@@ -56,30 +53,29 @@ llmRoutes.post(
   ),
   (c) => {
     const { provider } = c.req.valid("json");
-    setActiveProvider(provider as LlmProviderId);
-    return c.json(getLlmStatus());
+    const userId = c.get("userId");
+    setUserProvider(userId, provider as LlmProviderId);
+    return c.json(getLlmStatus(userId));
   },
 );
 
-/**
- * Injecta API key só em RAM (vinda do Keychain do Mac).
- * Nunca grava em .env / disco / logs.
- */
+/** Grava a key do usuário cifrada (AES-256-GCM). Nunca volta na resposta nem no log. */
 llmRoutes.post("/keys", validate("json", keyBodySchema), (c) => {
   const { provider, apiKey } = c.req.valid("json");
-  // Erros de serviço (`status: 400`) são traduzidos no onError.
-  setRuntimeApiKey(provider as LlmProviderId, apiKey);
-  return c.json(getLlmStatus());
+  const userId = c.get("userId");
+  setUserKey(userId, provider as LlmProviderId, apiKey);
+  return c.json(getLlmStatus(userId));
 });
 
-/** Remove override em RAM (Keychain no Mac é limpo pelo cliente). */
+/** Remove a key do usuário para esse provider. */
 llmRoutes.delete("/keys", validate("json", clearKeyBodySchema), (c) => {
   const { provider } = c.req.valid("json");
-  clearRuntimeApiKey(provider as LlmProviderId);
-  return c.json(getLlmStatus());
+  const userId = c.get("userId");
+  clearUserKey(userId, provider as LlmProviderId);
+  return c.json(getLlmStatus(userId));
 });
 
-/** Troca o modelo de um provider (RAM). `model` vazio/null volta ao default. */
+/** Troca o modelo de um provider do usuário. `model` vazio/null volta ao default. */
 llmRoutes.post(
   "/model",
   validate(
@@ -91,8 +87,9 @@ llmRoutes.post(
   ),
   (c) => {
     const { provider, model } = c.req.valid("json");
-    setProviderModel(provider as LlmProviderId, model);
-    return c.json(getLlmStatus());
+    const userId = c.get("userId");
+    setUserModel(userId, provider as LlmProviderId, model);
+    return c.json(getLlmStatus(userId));
   },
 );
 
@@ -112,8 +109,7 @@ llmRoutes.get(
     if (!info?.openaiCompatible) {
       return c.json({ provider, models: [] });
     }
-    const config = loadLlmConfig();
-    const key = config.apiKeys[provider as LlmProviderId];
+    const key = resolveApiKey(c.get("userId"), provider as LlmProviderId);
     const base = (info.defaultBaseUrl).replace(/\/$/, "");
     let body: { data?: RemoteModel[] };
     try {
@@ -144,7 +140,7 @@ llmRoutes.get(
 );
 
 /**
- * Fluxo dos Ajustes: valida a key no provider, guarda em RAM, ativa o provider
+ * Fluxo dos Ajustes: valida a key no provider, grava cifrada, ativa o provider
  * e devolve os modelos. Falha → `ok: false` + motivo legível.
  */
 llmRoutes.post("/connect", validate("json", keyBodySchema), async (c) => {
@@ -153,7 +149,8 @@ llmRoutes.post("/connect", validate("json", keyBodySchema), async (c) => {
   if (!result.ok) {
     return c.json({ ok: false, reason: result.reason, models: [] });
   }
-  setRuntimeApiKey(provider as LlmProviderId, apiKey);
-  setActiveProvider(provider as LlmProviderId);
-  return c.json({ ok: true, reason: null, models: result.models, status: getLlmStatus() });
+  const userId = c.get("userId");
+  setUserKey(userId, provider as LlmProviderId, apiKey);
+  setUserProvider(userId, provider as LlmProviderId);
+  return c.json({ ok: true, reason: null, models: result.models, status: getLlmStatus(userId) });
 });

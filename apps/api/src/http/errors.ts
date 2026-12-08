@@ -90,19 +90,7 @@ const LEGACY_SERVICE_ERRORS: Record<string, [code: string, message: string]> = {
   task_already_done: ["tarefa_concluida", "Essa tarefa já foi concluída."],
   select_task_required: ["selecione_tarefa", "Escolha uma tarefa antes de iniciar o foco."],
   timer_running: ["timer_em_andamento", "Pause o timer antes de trocar de fase."],
-  vault_root_not_directory: ["vault_invalido", "A pasta do vault não existe ou não é uma pasta."],
-  invalid_path: ["caminho_invalido", "Caminho inválido."],
-  path_outside_vault: ["caminho_fora_do_vault", "O caminho está fora da pasta do vault."],
-  vault_not_configured: ["vault_nao_configurado", "Configure a pasta do vault nos Ajustes."],
-  asset_not_found: ["arquivo_nao_encontrado", "Não encontramos esse arquivo."],
-  not_a_file: ["arquivo_nao_encontrado", "Não encontramos esse arquivo."],
-  only_images_allowed: ["apenas_imagens", "Só é possível abrir imagens."],
-  only_markdown_allowed: ["apenas_markdown", "Só é possível ler arquivos .md."],
-  invalid_day_folder: ["pasta_do_dia_invalida", "Pasta do dia inválida. Use DD-MM-AA ou DD-MM-AAAA."],
-  day_has_no_markdown: ["dia_sem_notas", "Essa pasta do dia não tem arquivos .md."],
   pack_requires_body: ["notas_obrigatorias", "Envie as notas do dia para gerar as perguntas."],
-  mock_has_no_api_key: ["mock_sem_chave", "O provider de teste não usa chave."],
-  empty_api_key: ["chave_vazia", "Informe a chave da API."],
 };
 
 function fromLegacyServiceError(err: unknown): AppError | null {

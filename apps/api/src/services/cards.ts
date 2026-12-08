@@ -135,7 +135,7 @@ export async function generatePack(
 
   const difficulty = nextPackDifficulty(userId, note);
 
-  const llm = resolveLlmProvider();
+  const llm = resolveLlmProvider(userId);
   const generated = await llm.generatePack(note, { difficulty });
   const cards = materializeCards(generated.cards, note);
 
@@ -166,7 +166,7 @@ export async function answerCard(
   const card = getCard(userId, id);
   if (!card) throw notFound("esse cartão");
 
-  const llm = resolveLlmProvider();
+  const llm = resolveLlmProvider(userId);
   const result = await llm.gradeAnswer(card, answer);
   let updated: FlashCard = {
     ...card,

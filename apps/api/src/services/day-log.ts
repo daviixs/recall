@@ -7,7 +7,6 @@ import {
 import { listGoalRows, listCompletions } from "../db/repos/streak.js";
 import type { DayDetail } from "../schemas/day-log.js";
 import { toDateKey } from "./home-calendar.js";
-import { listMarkdownInDay, listVaultDays } from "./vault.js";
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -23,17 +22,6 @@ export function parseDateKey(
   if (!y || !m || !d) return null;
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
   return { year: y, month: m, day: d };
-}
-
-/** YYYY-MM-DD → possíveis pastas DD-MM-YY / DD-MM-YYYY */
-export function dayFoldersForDateKey(dateKey: string): string[] {
-  const parsed = parseDateKey(dateKey);
-  if (!parsed) return [];
-  const dd = String(parsed.day).padStart(2, "0");
-  const mm = String(parsed.month).padStart(2, "0");
-  const yyyy = String(parsed.year);
-  const yy = yyyy.slice(-2);
-  return [`${dd}-${mm}-${yy}`, `${dd}-${mm}-${yyyy}`];
 }
 
 export function recordDayEvent(userId: string, input: {
@@ -73,36 +61,6 @@ function goalsCompletedOn(userId: string, day: string): DayDetail["completedGoal
   return out;
 }
 
-async function resolveDayFolder(dateKey: string): Promise<string | null> {
-  const candidates = dayFoldersForDateKey(dateKey);
-  try {
-    const { days } = await listVaultDays();
-    const folders = new Set(days.map((d) => d.folder));
-    for (const candidate of candidates) {
-      if (folders.has(candidate)) return candidate;
-    }
-  } catch {
-    // vault indisponível — sem pasta confirmada
-  }
-  return null;
-}
-
-async function vaultNotesForDay(
-  dayFolder: string | null,
-): Promise<DayDetail["vaultNotes"]> {
-  if (!dayFolder) return [];
-  try {
-    const listed = await listMarkdownInDay(dayFolder);
-    return listed.files.map((file) => ({
-      name: file.name,
-      relativePath: file.relativePath,
-      preview: file.preview,
-    }));
-  } catch {
-    return [];
-  }
-}
-
 export async function getDayDetail(
   userId: string,
   dateKey: string,
@@ -125,16 +83,15 @@ export async function getDayDetail(
     if (match?.[1]) focusMinutes += Number(match[1]);
   }
 
-  const dayFolder = await resolveDayFolder(dateKey);
-  const vaultNotes = await vaultNotesForDay(dayFolder);
   const completedGoals = goalsCompletedOn(userId, dateKey);
 
   return {
     date: dateKey,
-    dayFolder,
+    // O vault só existe no Mac: o servidor não lê pastas nem arquivos do dia.
+    dayFolder: null,
     entries,
     completedGoals,
-    vaultNotes,
+    vaultNotes: [],
     focusSessions: pomodoros.length,
     focusMinutes,
   };

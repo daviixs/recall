@@ -1,4 +1,3 @@
-import { getRuntimeApiKeys } from "./runtime-keys.js";
 import type { LlmProviderId } from "./types.js";
 
 const PROVIDER_IDS: LlmProviderId[] = [
@@ -20,7 +19,7 @@ export type LlmRuntimeConfig = {
   model: string | undefined;
   /** Override de base URL. */
   baseUrl: string | undefined;
-  /** Keys por provider (só as presentes no env). */
+  /** Keys por provider (env ou do usuário, conforme quem monta). */
   apiKeys: Partial<Record<LlmProviderId, string>>;
   /** Site URL opcional (OpenRouter ranking). */
   openRouterReferer: string | undefined;
@@ -54,16 +53,12 @@ function envApiKeys(): Partial<Record<LlmProviderId, string>> {
   };
 }
 
-/** Keys: runtime (Keychain inject) ganha de env (.env fallback). */
+/**
+ * Config do `.env` (fallback de dev/teste). Em produção o registry ignora
+ * provider/modelo/keys daqui e usa só o que o usuário gravou.
+ */
 export function loadLlmConfig(): LlmRuntimeConfig {
-  const fromEnv = envApiKeys();
-  const fromRuntime = getRuntimeApiKeys();
-  const apiKeys: Partial<Record<LlmProviderId, string>> = { ...fromEnv };
-  for (const [id, key] of Object.entries(fromRuntime) as Array<
-    [LlmProviderId, string]
-  >) {
-    if (key) apiKeys[id] = key;
-  }
+  const apiKeys = envApiKeys();
 
   return {
     provider: parseProvider(process.env.LLM_PROVIDER),
@@ -76,6 +71,11 @@ export function loadLlmConfig(): LlmRuntimeConfig {
   };
 }
 
-export function loadEnvApiKeysOnly(): Partial<Record<LlmProviderId, string>> {
-  return envApiKeys();
+/**
+ * `.env`/mock como fallback de IA só em dev e teste (fail-closed: qualquer outro
+ * `NODE_ENV`, inclusive ausente, é tratado como produção).
+ */
+export function allowsEnvLlmFallback(): boolean {
+  const env = process.env.NODE_ENV;
+  return env === "development" || env === "test";
 }

@@ -40,7 +40,7 @@ homeRoutes.get("/", async (c) => {
   );
 });
 
-/** Detalhe do dia: eventos persistidos + metas + vault (A+B). */
+/** Detalhe do dia: eventos persistidos + metas (o vault só existe no Mac). */
 homeRoutes.get("/day/:date", async (c) => {
   const { date } = c.req.param();
   const detail = await getDayDetail(c.get("userId"), date);
