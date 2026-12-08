@@ -1,6 +1,7 @@
 import { Hono } from "hono";
-import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { AppError, notFound, upstreamFailed } from "../http/errors.js";
+import { validate } from "../http/validate.js";
 import { answerBodySchema } from "../schemas/cards.js";
 import {
   answerCard,
@@ -12,6 +13,16 @@ import {
 } from "../services/cards.js";
 
 export const cardsRoutes = new Hono();
+
+/** Erro de serviço com `status: 400` (entrada do cliente), traduzido no onError. */
+function isClientError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    (err as { status: unknown }).status === 400
+  );
+}
 
 const generatePackBodySchema = z.object({
   noteId: z.string().uuid().optional(),
@@ -42,22 +53,20 @@ cardsRoutes.get("/session/queue", (c) =>
 /** Gera pacote 3+2 via adapter LLM (OpenRouter / mock / …). */
 cardsRoutes.post(
   "/packs",
-  zValidator("json", generatePackBodySchema),
+  validate("json", generatePackBodySchema),
   async (c) => {
+    const body = c.req.valid("json");
     try {
-      const body = c.req.valid("json");
       const pack = await generatePack(body);
       return c.json(pack, 201);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "pack_failed";
-      const code =
-        typeof err === "object" &&
-        err !== null &&
-        "status" in err &&
-        (err as { status: unknown }).status === 400
-          ? 400
-          : 502;
-      return c.json({ error: "generate_pack_failed", message }, code);
+      // Erros 400 dos serviços seguem para o onError (traduzidos lá).
+      if (err instanceof AppError || isClientError(err)) throw err;
+      console.error("[cards] generatePack falhou", err);
+      throw upstreamFailed(
+        "geracao_falhou",
+        "Não consegui gerar as perguntas agora. Tente de novo em instantes.",
+      );
     }
   },
 );
@@ -68,23 +77,26 @@ cardsRoutes.post("/reset", (c) => c.json(resetCardsState()));
 /** Responde um cartão → grade (LLM adapter) + SRS. */
 cardsRoutes.post(
   "/:id/answer",
-  zValidator("json", answerBodySchema),
+  validate("json", answerBodySchema),
   async (c) => {
     const { id } = c.req.param();
     const { answer } = c.req.valid("json");
+    let outcome: Awaited<ReturnType<typeof answerCard>>;
     try {
-      const outcome = await answerCard(id, answer);
-      if (!outcome) {
-        return c.json({ error: "card_not_found", id }, 404);
-      }
-      return c.json({
-        result: outcome.result,
-        card: outcome.card,
-        provider: outcome.provider,
-      });
+      outcome = await answerCard(id, answer);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "grade_failed";
-      return c.json({ error: "grade_failed", message }, 502);
+      if (err instanceof AppError || isClientError(err)) throw err;
+      console.error("[cards] correção falhou", err);
+      throw upstreamFailed(
+        "correcao_falhou",
+        "Não consegui corrigir sua resposta agora. Tente de novo em instantes.",
+      );
     }
+    if (!outcome) throw notFound("esse cartão");
+    return c.json({
+      result: outcome.result,
+      card: outcome.card,
+      provider: outcome.provider,
+    });
   },
 );

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { zValidator } from "@hono/zod-validator";
+import { notFound } from "../http/errors.js";
+import { validate } from "../http/validate.js";
 import {
   createGoalBodySchema,
   updateGoalBodySchema,
@@ -18,7 +19,7 @@ streakRoutes.get("/", (c) => c.json(getStreakSummary()));
 
 streakRoutes.post(
   "/goals",
-  zValidator("json", createGoalBodySchema),
+  validate("json", createGoalBodySchema),
   (c) => {
     const body = c.req.valid("json");
     const goal = createGoal(body);
@@ -28,12 +29,12 @@ streakRoutes.post(
 
 streakRoutes.patch(
   "/goals/:id",
-  zValidator("json", updateGoalBodySchema),
+  validate("json", updateGoalBodySchema),
   (c) => {
     const { id } = c.req.param();
     const body = c.req.valid("json");
     const goal = updateGoal(id, body);
-    if (!goal) return c.json({ error: "goal_not_found" }, 404);
+    if (!goal) throw notFound("essa meta");
     return c.json(goal);
   },
 );
@@ -41,13 +42,13 @@ streakRoutes.patch(
 streakRoutes.post("/goals/:id/archive", (c) => {
   const { id } = c.req.param();
   const goal = archiveGoal(id);
-  if (!goal) return c.json({ error: "goal_not_found" }, 404);
+  if (!goal) throw notFound("essa meta");
   return c.json(goal);
 });
 
 streakRoutes.post("/goals/:id/toggle-today", (c) => {
   const { id } = c.req.param();
   const goal = toggleGoalToday(id);
-  if (!goal) return c.json({ error: "goal_not_found" }, 404);
+  if (!goal) throw notFound("essa meta");
   return c.json(goal);
 });

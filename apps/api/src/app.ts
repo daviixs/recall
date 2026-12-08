@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
+import { type AppEnv, handleError, handleNotFound, requestId } from "./http/errors.js";
 import { cardsRoutes } from "./routes/cards.js";
 import { homeRoutes } from "./routes/home.js";
 import { llmRoutes } from "./routes/llm.js";
@@ -8,15 +9,17 @@ import { pomodoroRoutes } from "./routes/pomodoro.js";
 import { streakRoutes } from "./routes/streak.js";
 import { vaultRoutes } from "./routes/vault.js";
 
-export const app = new Hono();
+export const app = new Hono<AppEnv>();
 
+app.use("*", requestId);
 app.use("*", logger());
 app.use(
   "*",
   cors({
     origin: ["*"],
-    allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization"],
+    exposeHeaders: ["X-Request-Id", "Retry-After"],
   }),
 );
 
@@ -29,9 +32,6 @@ app.route("/api/pomodoro", pomodoroRoutes);
 app.route("/api/vault", vaultRoutes);
 app.route("/api/streak", streakRoutes);
 
-app.notFound((c) => c.json({ error: "not_found", path: c.req.path }, 404));
+app.notFound(handleNotFound);
 
-app.onError((err, c) => {
-  console.error(err);
-  return c.json({ error: "internal_error", message: err.message }, 500);
-});
+app.onError(handleError);

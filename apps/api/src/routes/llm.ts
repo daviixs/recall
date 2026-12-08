@@ -1,6 +1,7 @@
 import { Hono } from "hono";
-import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { upstreamFailed } from "../http/errors.js";
+import { validate } from "../http/validate.js";
 import { PROVIDER_CATALOG } from "../llm/catalog.js";
 import { loadLlmConfig } from "../llm/config.js";
 import { connectProvider } from "../llm/connect.js";
@@ -47,7 +48,7 @@ llmRoutes.get("/catalog", (c) => c.json({ providers: listProviders() }));
 /** Troca provider em runtime (MVP em memória). */
 llmRoutes.post(
   "/provider",
-  zValidator(
+  validate(
     "json",
     z.object({
       provider: z.enum(providerIds),
@@ -64,33 +65,24 @@ llmRoutes.post(
  * Injecta API key só em RAM (vinda do Keychain do Mac).
  * Nunca grava em .env / disco / logs.
  */
-llmRoutes.post("/keys", zValidator("json", keyBodySchema), (c) => {
+llmRoutes.post("/keys", validate("json", keyBodySchema), (c) => {
   const { provider, apiKey } = c.req.valid("json");
-  try {
-    setRuntimeApiKey(provider as LlmProviderId, apiKey);
-    return c.json(getLlmStatus());
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "key_error";
-    return c.json({ error: message }, 400);
-  }
+  // Erros de serviço (`status: 400`) são traduzidos no onError.
+  setRuntimeApiKey(provider as LlmProviderId, apiKey);
+  return c.json(getLlmStatus());
 });
 
 /** Remove override em RAM (Keychain no Mac é limpo pelo cliente). */
-llmRoutes.delete("/keys", zValidator("json", clearKeyBodySchema), (c) => {
+llmRoutes.delete("/keys", validate("json", clearKeyBodySchema), (c) => {
   const { provider } = c.req.valid("json");
-  try {
-    clearRuntimeApiKey(provider as LlmProviderId);
-    return c.json(getLlmStatus());
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "key_error";
-    return c.json({ error: message }, 400);
-  }
+  clearRuntimeApiKey(provider as LlmProviderId);
+  return c.json(getLlmStatus());
 });
 
 /** Troca o modelo de um provider (RAM). `model` vazio/null volta ao default. */
 llmRoutes.post(
   "/model",
-  zValidator(
+  validate(
     "json",
     z.object({
       provider: z.enum(providerIds),
@@ -113,7 +105,7 @@ type RemoteModel = {
 /** Modelos disponíveis no provider (proxy de GET {baseUrl}/models). */
 llmRoutes.get(
   "/models",
-  zValidator("query", z.object({ provider: z.enum(providerIds) })),
+  validate("query", z.object({ provider: z.enum(providerIds) })),
   async (c) => {
     const { provider } = c.req.valid("query");
     const info = PROVIDER_CATALOG[provider as LlmProviderId];
@@ -123,29 +115,31 @@ llmRoutes.get(
     const config = loadLlmConfig();
     const key = config.apiKeys[provider as LlmProviderId];
     const base = (info.defaultBaseUrl).replace(/\/$/, "");
+    let body: { data?: RemoteModel[] };
     try {
       const res = await fetch(`${base}/models`, {
         headers: key ? { Authorization: `Bearer ${key}` } : {},
         signal: AbortSignal.timeout(15_000),
       });
-      if (!res.ok) {
-        return c.json({ error: `models_http_${res.status}` }, 502);
-      }
-      const body = (await res.json()) as { data?: RemoteModel[] };
-      const models = (body.data ?? [])
-        // OpenCode Zen: só chat-completions (o adapter é OpenAI-compatible).
-        .filter((m) =>
-          provider === "opencode"
-            ? m.recommended_api === "chat-completions"
-            : true,
-        )
-        .map((m) => ({ id: m.id, name: m.name ?? m.id }))
-        .sort((a, b) => a.id.localeCompare(b.id));
-      return c.json({ provider, models });
+      if (!res.ok) throw new Error(`models_http_${res.status}`);
+      body = (await res.json()) as { data?: RemoteModel[] };
     } catch (err) {
-      const message = err instanceof Error ? err.message : "models_error";
-      return c.json({ error: message }, 502);
+      console.error(`[llm] listar modelos falhou (${provider})`, err);
+      throw upstreamFailed(
+        "modelos_indisponiveis",
+        "Não consegui listar os modelos desse provider. Tente de novo em instantes.",
+      );
     }
+    const models = (body.data ?? [])
+      // OpenCode Zen: só chat-completions (o adapter é OpenAI-compatible).
+      .filter((m) =>
+        provider === "opencode"
+          ? m.recommended_api === "chat-completions"
+          : true,
+      )
+      .map((m) => ({ id: m.id, name: m.name ?? m.id }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    return c.json({ provider, models });
   },
 );
 
@@ -153,7 +147,7 @@ llmRoutes.get(
  * Fluxo dos Ajustes: valida a key no provider, guarda em RAM, ativa o provider
  * e devolve os modelos. Falha → `ok: false` + motivo legível.
  */
-llmRoutes.post("/connect", zValidator("json", keyBodySchema), async (c) => {
+llmRoutes.post("/connect", validate("json", keyBodySchema), async (c) => {
   const { provider, apiKey } = c.req.valid("json");
   const result = await connectProvider(provider as LlmProviderId, apiKey);
   if (!result.ok) {

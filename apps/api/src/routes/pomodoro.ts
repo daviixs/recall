@@ -1,6 +1,5 @@
 import { Hono } from "hono";
-import { zValidator } from "@hono/zod-validator";
-import type { Context } from "hono";
+import { validate } from "../http/validate.js";
 import {
   selectTaskBodySchema,
   setPhaseBodySchema,
@@ -20,17 +19,6 @@ import {
 
 export const pomodoroRoutes = new Hono();
 
-function handleServiceError(err: unknown, c: Context) {
-  if (err && typeof err === "object" && "status" in err && "message" in err) {
-    const status = Number((err as { status: number }).status) || 500;
-    const message = String((err as { message: string }).message);
-    if (status === 404) return c.json({ error: message }, 404);
-    if (status === 400) return c.json({ error: message }, 400);
-    return c.json({ error: message }, 500);
-  }
-  throw err;
-}
-
 /** Estado atual (remaining recalculado se estiver rodando). */
 pomodoroRoutes.get("/", (c) => c.json(getPomodoroState()));
 
@@ -40,7 +28,7 @@ pomodoroRoutes.get("/", (c) => c.json(getPomodoroState()));
  */
 pomodoroRoutes.patch(
   "/settings",
-  zValidator("json", updatePomodoroSettingsSchema),
+  validate("json", updatePomodoroSettingsSchema),
   (c) => {
     const patch = c.req.valid("json");
     return c.json(updatePomodoroSettings(patch));
@@ -49,37 +37,23 @@ pomodoroRoutes.patch(
 
 pomodoroRoutes.post(
   "/select-task",
-  zValidator("json", selectTaskBodySchema),
+  validate("json", selectTaskBodySchema),
   (c) => {
-    try {
-      const { taskId } = c.req.valid("json");
-      return c.json(selectPomodoroTask(taskId));
-    } catch (err) {
-      return handleServiceError(err, c);
-    }
+    const { taskId } = c.req.valid("json");
+    return c.json(selectPomodoroTask(taskId));
   },
 );
 
 pomodoroRoutes.post(
   "/phase",
-  zValidator("json", setPhaseBodySchema),
+  validate("json", setPhaseBodySchema),
   (c) => {
-    try {
-      const { phase } = c.req.valid("json");
-      return c.json(setPomodoroPhase(phase));
-    } catch (err) {
-      return handleServiceError(err, c);
-    }
+    const { phase } = c.req.valid("json");
+    return c.json(setPomodoroPhase(phase));
   },
 );
 
-pomodoroRoutes.post("/start", (c) => {
-  try {
-    return c.json(startPomodoro());
-  } catch (err) {
-    return handleServiceError(err, c);
-  }
-});
+pomodoroRoutes.post("/start", (c) => c.json(startPomodoro()));
 
 pomodoroRoutes.post("/pause", (c) => c.json(pausePomodoro()));
 

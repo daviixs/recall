@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { zValidator } from "@hono/zod-validator";
+import { badRequest, notFound } from "../http/errors.js";
+import { validate } from "../http/validate.js";
 import {
   createStudyItemBodySchema,
   studyColumnLabels,
@@ -28,7 +29,7 @@ homeRoutes.get("/", async (c) => {
     (yearRaw && (!Number.isFinite(year) || year! < 2000 || year! > 2100)) ||
     (monthRaw && (!Number.isFinite(month) || month! < 1 || month! > 12))
   ) {
-    return c.json({ error: "invalid_year_or_month" }, 400);
+    throw badRequest("ano_ou_mes_invalido", "Ano ou mês inválido.");
   }
 
   return c.json(
@@ -44,7 +45,7 @@ homeRoutes.get("/day/:date", async (c) => {
   const { date } = c.req.param();
   const detail = await getDayDetail(date);
   if (!detail) {
-    return c.json({ error: "invalid_date", date }, 400);
+    throw badRequest("data_invalida", "Data inválida.");
   }
   return c.json(detail);
 });
@@ -58,7 +59,7 @@ homeRoutes.get("/kanban", (c) => {
 
 homeRoutes.post(
   "/kanban",
-  zValidator("json", createStudyItemBodySchema),
+  validate("json", createStudyItemBodySchema),
   (c) => {
     const body = c.req.valid("json");
     return c.json(createStudyItem(body), 201);
@@ -67,23 +68,19 @@ homeRoutes.post(
 
 homeRoutes.patch(
   "/kanban/:id",
-  zValidator("json", updateStudyItemBodySchema),
+  validate("json", updateStudyItemBodySchema),
   (c) => {
     const { id } = c.req.param();
     const patch = c.req.valid("json");
     const updated = updateStudyItem(id, patch);
-    if (!updated) {
-      return c.json({ error: "study_item_not_found", id }, 404);
-    }
+    if (!updated) throw notFound("essa tarefa");
     return c.json(updated);
   },
 );
 
 homeRoutes.delete("/kanban/:id", (c) => {
   const { id } = c.req.param();
-  if (!deleteStudyItem(id)) {
-    return c.json({ error: "study_item_not_found", id }, 404);
-  }
+  if (!deleteStudyItem(id)) throw notFound("essa tarefa");
   return c.json({ ok: true, id });
 });
 
