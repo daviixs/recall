@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { type AppEnv, AppError, notFound, upstreamFailed } from "../http/errors.js";
+import { type AppEnv, AppError, upstreamFailed } from "../http/errors.js";
 import { validate } from "../http/validate.js";
-import { answerBodySchema } from "../schemas/cards.js";
+import { answerBodySchema, packCompositionLabel } from "../schemas/cards.js";
 import {
   answerCard,
   buildPackQueue,
@@ -32,21 +32,21 @@ const generatePackBodySchema = z.object({
 });
 
 /** Biblioteca + composição do pacote (3+2). */
-cardsRoutes.get("/", (c) => c.json(getLibrary()));
+cardsRoutes.get("/", (c) => c.json(getLibrary(c.get("userId"))));
 
 /** Cartões devidos (sem gabarito). */
 cardsRoutes.get("/due", (c) =>
   c.json({
-    packComposition: getLibrary().packComposition,
-    cards: listDue(),
+    packComposition: packCompositionLabel(),
+    cards: listDue(c.get("userId")),
   }),
 );
 
 /** Fila de sessão padrão: 3 abertas + 2 fechadas. */
 cardsRoutes.get("/session/queue", (c) =>
   c.json({
-    packComposition: getLibrary().packComposition,
-    cards: buildPackQueue(),
+    packComposition: packCompositionLabel(),
+    cards: buildPackQueue(c.get("userId")),
   }),
 );
 
@@ -57,7 +57,7 @@ cardsRoutes.post(
   async (c) => {
     const body = c.req.valid("json");
     try {
-      const pack = await generatePack(body);
+      const pack = await generatePack(c.get("userId"), body);
       return c.json(pack, 201);
     } catch (err) {
       // Erros 400 dos serviços seguem para o onError (traduzidos lá).
@@ -71,8 +71,8 @@ cardsRoutes.post(
   },
 );
 
-/** Só para desenvolvimento — regenera o seed. */
-cardsRoutes.post("/reset", (c) => c.json(resetCardsState()));
+/** Apaga cards e notas do usuário. */
+cardsRoutes.post("/reset", (c) => c.json(resetCardsState(c.get("userId"))));
 
 /** Responde um cartão → grade (LLM adapter) + SRS. */
 cardsRoutes.post(
@@ -92,7 +92,6 @@ cardsRoutes.post(
         "Não consegui corrigir sua resposta agora. Tente de novo em instantes.",
       );
     }
-    if (!outcome) throw notFound("esse cartão");
     return c.json({
       result: outcome.result,
       card: outcome.card,

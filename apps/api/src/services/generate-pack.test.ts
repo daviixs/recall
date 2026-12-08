@@ -1,31 +1,24 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { initDb, closeDb } from "../db/client.js";
+import { AppError } from "../http/errors.js";
+import { registerUser, setupTestDb } from "../test/helpers.js";
 import { generatePack } from "./cards.js";
 
 describe("generatePack client_day", () => {
-  let tmp: string;
+  let cleanup: () => void;
+  let userId: string;
 
-  before(() => {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "recall-pack-"));
-    process.env.DATA_DIR = tmp;
+  before(async () => {
+    cleanup = setupTestDb();
     process.env.LLM_PROVIDER = "mock";
     delete process.env.ESTUDOS_ROOT;
-    closeDb();
-    initDb();
+    ({ userId } = await registerUser());
   });
 
-  after(() => {
-    closeDb();
-    fs.rmSync(tmp, { recursive: true, force: true });
-  });
+  after(() => cleanup());
 
-  // fase 3: repos ainda não recebem userId (schema v2 exige user_id).
-  it.skip("accepts client body without vault root", async () => {
-    const pack = await generatePack({
+  it("accepts client body without vault root", async () => {
+    const pack = await generatePack(userId, {
       dayFolder: "04-12-2026",
       title: "Notas 04-12-2026",
       body: "# nota-a.md\n\nSwiftUI usa State.\n\n---\n\n# nota-b.md\n\nSRS agenda revisoes.",
@@ -37,13 +30,14 @@ describe("generatePack client_day", () => {
     assert.ok(pack.note.body.includes("SwiftUI"));
   });
 
-  it("rejects dayFolder-only without vault", async () => {
+  it("rejects dayFolder-only (sem body) com 400 em português", async () => {
     await assert.rejects(
-      () => generatePack({ dayFolder: "04-12-2026" }),
+      () => generatePack(userId, { dayFolder: "04-12-2026" }),
       (err: unknown) => {
-        assert.ok(err instanceof Error);
-        assert.equal((err as Error & { status?: number }).status, 400);
-        assert.match(err.message, /body/i);
+        assert.ok(err instanceof AppError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "notas_obrigatorias");
+        assert.match(err.message, /notas do dia/i);
         return true;
       },
     );

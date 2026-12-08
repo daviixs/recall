@@ -1,3 +1,4 @@
+import { decrypt, encrypt } from "../../security/crypto.js";
 import { getDb } from "../client.js";
 
 export type DayEventKind =
@@ -26,20 +27,26 @@ export function insertDayEvent(userId: string, row: DayEventRow): void {
       userId,
       row.day,
       row.kind,
-      row.title,
-      row.detail,
+      encrypt(row.title),
+      encrypt(row.detail),
       row.created_at,
     );
 }
 
-export function listDayEvents(day: string): DayEventRow[] {
-  return getDb()
+/** Eventos do usuário num dia (`YYYY-MM-DD`), mais novos primeiro; title/detail decifrados. */
+export function listDayEvents(userId: string, day: string): DayEventRow[] {
+  const rows = getDb()
     .prepare(
-      `SELECT * FROM day_events
-       WHERE day = ?
+      `SELECT id, day, kind, title, detail, created_at FROM day_events
+       WHERE user_id = ? AND day = ?
        ORDER BY created_at DESC`,
     )
-    .all(day) as DayEventRow[];
+    .all(userId, day) as DayEventRow[];
+  return rows.map((row) => ({
+    ...row,
+    title: decrypt(row.title),
+    detail: decrypt(row.detail),
+  }));
 }
 
 /** Dias (`YYYY-MM-DD`) com pelo menos um evento do usuário. */

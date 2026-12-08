@@ -103,10 +103,13 @@ async function vaultNotesForDay(
   }
 }
 
-export async function getDayDetail(dateKey: string): Promise<DayDetail | null> {
+export async function getDayDetail(
+  userId: string,
+  dateKey: string,
+): Promise<DayDetail | null> {
   if (!parseDateKey(dateKey)) return null;
 
-  const events = listDayEvents(dateKey);
+  const events = listDayEvents(userId, dateKey);
   const entries = events.map((row) => ({
     id: row.id,
     kind: row.kind,

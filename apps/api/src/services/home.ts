@@ -40,9 +40,7 @@ export function buildTodayPlan(
   items: StudyItem[],
   now = new Date(),
 ): { entries: PlanEntry[]; progressLabel: string } {
-  // TODO(Task 7): getLibrary(userId) — cards ainda não são por usuário.
-  void userId;
-  const library = getLibrary();
+  const library = getLibrary(userId);
   const due = library.cards
     .filter((c) => new Date(c.dueDate).getTime() <= now.getTime())
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));

@@ -43,7 +43,7 @@ homeRoutes.get("/", async (c) => {
 /** Detalhe do dia: eventos persistidos + metas + vault (A+B). */
 homeRoutes.get("/day/:date", async (c) => {
   const { date } = c.req.param();
-  const detail = await getDayDetail(date);
+  const detail = await getDayDetail(c.get("userId"), date);
   if (!detail) {
     throw badRequest("data_invalida", "Data inválida.");
   }

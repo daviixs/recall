@@ -1,4 +1,5 @@
-import type { FlashCard, StudyNote } from "../schemas/cards.js";
+import { listCardSourcePaths } from "../db/repos/cards.js";
+import type { StudyNote } from "../schemas/cards.js";
 import { LLM_PACK } from "../schemas/cards.js";
 
 /** 1 = recall factual … 5 = síntese/aplicação — sempre ancorado nas notas. */
@@ -13,32 +14,26 @@ const LEVEL_GUIDE: Record<PackDifficulty, string> = {
 };
 
 /**
- * Quantos pacotes 3+2 ja existem para a pasta do dia (ou sourcePath).
+ * Quantos pacotes 3+2 o usuário ja tem para a pasta do dia (ou sourcePath).
  * Cada pacote completo = `LLM_PACK.totalCount` cards.
  */
-export function countPriorPacksForNote(
-  note: StudyNote,
-  cards: FlashCard[],
-): number {
-  const forOrigin = cards.filter((card) => {
+export function countPriorPacksForNote(userId: string, note: StudyNote): number {
+  const forOrigin = listCardSourcePaths(userId).filter((sourcePath) => {
     if (note.dayFolder) {
       return (
-        card.sourcePath === `${note.dayFolder}/` ||
-        card.sourcePath.startsWith(`${note.dayFolder}/`)
+        sourcePath === `${note.dayFolder}/` ||
+        sourcePath.startsWith(`${note.dayFolder}/`)
       );
     }
-    return card.sourcePath === note.sourcePath;
+    return sourcePath === note.sourcePath;
   });
 
   return Math.floor(forOrigin.length / LLM_PACK.totalCount);
 }
 
 /** Proximo nivel: sobe 1 por pacote ja gerado nesse dia/origem, teto 5. */
-export function nextPackDifficulty(
-  note: StudyNote,
-  cards: FlashCard[],
-): PackDifficulty {
-  const prior = countPriorPacksForNote(note, cards);
+export function nextPackDifficulty(userId: string, note: StudyNote): PackDifficulty {
+  const prior = countPriorPacksForNote(userId, note);
   return Math.min(5, prior + 1) as PackDifficulty;
 }
 
