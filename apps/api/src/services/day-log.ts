@@ -36,7 +36,7 @@ export function dayFoldersForDateKey(dateKey: string): string[] {
   return [`${dd}-${mm}-${yy}`, `${dd}-${mm}-${yyyy}`];
 }
 
-export function recordDayEvent(input: {
+export function recordDayEvent(userId: string, input: {
   kind: DayEventKind;
   title: string;
   detail?: string;
@@ -47,7 +47,7 @@ export function recordDayEvent(input: {
   const day = input.day ?? todayDateKey(now);
   if (!DATE_KEY_RE.test(day)) return;
 
-  insertDayEvent({
+  insertDayEvent(userId, {
     id: randomUUID(),
     day,
     kind: input.kind,

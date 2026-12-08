@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AppEnv } from "../http/errors.js";
 import { validate } from "../http/validate.js";
 import {
   selectTaskBodySchema,
@@ -17,10 +18,10 @@ import {
   updatePomodoroSettings,
 } from "../services/pomodoro.js";
 
-export const pomodoroRoutes = new Hono();
+export const pomodoroRoutes = new Hono<AppEnv>();
 
 /** Estado atual (remaining recalculado se estiver rodando). */
-pomodoroRoutes.get("/", (c) => c.json(getPomodoroState()));
+pomodoroRoutes.get("/", (c) => c.json(getPomodoroState(c.get("userId"))));
 
 /**
  * Altera duração do timer.
@@ -31,7 +32,7 @@ pomodoroRoutes.patch(
   validate("json", updatePomodoroSettingsSchema),
   (c) => {
     const patch = c.req.valid("json");
-    return c.json(updatePomodoroSettings(patch));
+    return c.json(updatePomodoroSettings(c.get("userId"), patch));
   },
 );
 
@@ -40,7 +41,7 @@ pomodoroRoutes.post(
   validate("json", selectTaskBodySchema),
   (c) => {
     const { taskId } = c.req.valid("json");
-    return c.json(selectPomodoroTask(taskId));
+    return c.json(selectPomodoroTask(c.get("userId"), taskId));
   },
 );
 
@@ -49,17 +50,17 @@ pomodoroRoutes.post(
   validate("json", setPhaseBodySchema),
   (c) => {
     const { phase } = c.req.valid("json");
-    return c.json(setPomodoroPhase(phase));
+    return c.json(setPomodoroPhase(c.get("userId"), phase));
   },
 );
 
-pomodoroRoutes.post("/start", (c) => c.json(startPomodoro()));
+pomodoroRoutes.post("/start", (c) => c.json(startPomodoro(c.get("userId"))));
 
-pomodoroRoutes.post("/pause", (c) => c.json(pausePomodoro()));
+pomodoroRoutes.post("/pause", (c) => c.json(pausePomodoro(c.get("userId"))));
 
-pomodoroRoutes.post("/reset", (c) => c.json(resetPomodoro()));
+pomodoroRoutes.post("/reset", (c) => c.json(resetPomodoro(c.get("userId"))));
 
-pomodoroRoutes.post("/skip", (c) => c.json(skipPomodoro()));
+pomodoroRoutes.post("/skip", (c) => c.json(skipPomodoro(c.get("userId"))));
 
 /** Dev: zera sessões e volta settings 25/5. */
-pomodoroRoutes.post("/factory-reset", (c) => c.json(resetPomodoroAll()));
+pomodoroRoutes.post("/factory-reset", (c) => c.json(resetPomodoroAll(c.get("userId"))));

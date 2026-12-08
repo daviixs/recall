@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { badRequest, notFound } from "../http/errors.js";
+import { type AppEnv, badRequest } from "../http/errors.js";
 import { validate } from "../http/validate.js";
 import {
   createStudyItemBodySchema,
@@ -12,13 +12,13 @@ import {
   deleteStudyItem,
   getHomeDashboard,
   listStudyItems,
-  resetHomeStateAndReload,
+  resetHomeState,
   updateStudyItem,
 } from "../services/home.js";
 
-export const homeRoutes = new Hono();
+export const homeRoutes = new Hono<AppEnv>();
 
-/** Dashboard: calendário/progresso do vault + kanban SQLite + plano leve. */
+/** Dashboard do usuário: calendário (dias com eventos) + kanban + plano. */
 homeRoutes.get("/", async (c) => {
   const yearRaw = c.req.query("year");
   const monthRaw = c.req.query("month");
@@ -33,7 +33,7 @@ homeRoutes.get("/", async (c) => {
   }
 
   return c.json(
-    await getHomeDashboard({
+    await getHomeDashboard(c.get("userId"), {
       year,
       month,
     }),
@@ -52,7 +52,7 @@ homeRoutes.get("/day/:date", async (c) => {
 
 homeRoutes.get("/kanban", (c) => {
   return c.json({
-    items: listStudyItems(),
+    items: listStudyItems(c.get("userId")),
     columns: studyColumnLabels,
   });
 });
@@ -62,7 +62,7 @@ homeRoutes.post(
   validate("json", createStudyItemBodySchema),
   (c) => {
     const body = c.req.valid("json");
-    return c.json(createStudyItem(body), 201);
+    return c.json(createStudyItem(c.get("userId"), body), 201);
   },
 );
 
@@ -72,18 +72,16 @@ homeRoutes.patch(
   (c) => {
     const { id } = c.req.param();
     const patch = c.req.valid("json");
-    const updated = updateStudyItem(id, patch);
-    if (!updated) throw notFound("essa tarefa");
-    return c.json(updated);
+    return c.json(updateStudyItem(c.get("userId"), id, patch));
   },
 );
 
 homeRoutes.delete("/kanban/:id", (c) => {
   const { id } = c.req.param();
-  if (!deleteStudyItem(id)) throw notFound("essa tarefa");
+  deleteStudyItem(c.get("userId"), id);
   return c.json({ ok: true, id });
 });
 
 homeRoutes.post("/reset", async (c) => {
-  return c.json(await resetHomeStateAndReload());
+  return c.json(await resetHomeState(c.get("userId")));
 });

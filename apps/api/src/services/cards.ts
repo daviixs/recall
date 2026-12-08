@@ -261,6 +261,7 @@ export async function generatePack(input?: {
 }
 
 export async function answerCard(
+  userId: string,
   id: string,
   answer: string,
 ): Promise<{
@@ -281,7 +282,7 @@ export async function answerCard(
   };
   updated = scheduleCard(updated, result.grade);
   upsertCard(updated);
-  recordDayEvent({
+  recordDayEvent(userId, {
     kind: "review",
     title: "Revisão",
     detail: `${card.question.slice(0, 120)} · ${result.grade}`,

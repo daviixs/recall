@@ -1,4 +1,5 @@
 import type { StudyColumn, StudyItem } from "../../schemas/home.js";
+import { decrypt, encrypt } from "../../security/crypto.js";
 import { getDb } from "../client.js";
 
 type ItemRow = {
@@ -8,59 +9,62 @@ type ItemRow = {
   column: StudyColumn;
 };
 
-export function loadStudyItems(): StudyItem[] {
-  const rows = getDb()
-    .prepare("SELECT * FROM study_items")
-    .all() as ItemRow[];
-  return rows.map((row) => ({
+function fromRow(row: ItemRow): StudyItem {
+  return {
     id: row.id,
-    title: row.title,
-    detail: row.detail,
+    title: decrypt(row.title),
+    detail: decrypt(row.detail),
     column: row.column,
-  }));
+  };
 }
 
-export function countStudyItems(): number {
+/** Itens do usuário, mais novos primeiro. */
+export function listStudyItemRows(userId: string): StudyItem[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, title, detail, column FROM study_items
+       WHERE user_id = ?
+       ORDER BY rowid DESC`,
+    )
+    .all(userId) as ItemRow[];
+  return rows.map(fromRow);
+}
+
+export function getStudyItemRow(userId: string, id: string): StudyItem | null {
   const row = getDb()
-    .prepare("SELECT COUNT(*) AS c FROM study_items")
-    .get() as { c: number };
-  return row.c;
+    .prepare(
+      `SELECT id, title, detail, column FROM study_items
+       WHERE id = ? AND user_id = ?`,
+    )
+    .get(id, userId) as ItemRow | undefined;
+  return row ? fromRow(row) : null;
 }
 
-export function replaceStudyItems(items: StudyItem[]): void {
-  const db = getDb();
-  db.exec("BEGIN");
-  try {
-    db.exec("DELETE FROM study_items");
-    const stmt = db.prepare(
-      `INSERT INTO study_items (id, title, detail, column) VALUES (?, ?, ?, ?)`,
-    );
-    for (const item of items) {
-      stmt.run(item.id, item.title, item.detail, item.column);
-    }
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
-}
-
-export function upsertStudyItem(item: StudyItem): void {
+export function insertStudyItem(userId: string, item: StudyItem): void {
   getDb()
     .prepare(
-      `INSERT INTO study_items (id, title, detail, column)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         title = excluded.title,
-         detail = excluded.detail,
-         column = excluded.column`,
+      `INSERT INTO study_items (id, user_id, title, detail, column)
+       VALUES (?, ?, ?, ?, ?)`,
     )
-    .run(item.id, item.title, item.detail, item.column);
+    .run(item.id, userId, encrypt(item.title), encrypt(item.detail), item.column);
 }
 
-export function deleteStudyItemRow(id: string): boolean {
+export function updateStudyItemRow(userId: string, item: StudyItem): void {
+  getDb()
+    .prepare(
+      `UPDATE study_items SET title = ?, detail = ?, column = ?
+       WHERE id = ? AND user_id = ?`,
+    )
+    .run(encrypt(item.title), encrypt(item.detail), item.column, item.id, userId);
+}
+
+export function deleteStudyItemRow(userId: string, id: string): boolean {
   const result = getDb()
-    .prepare("DELETE FROM study_items WHERE id = ?")
-    .run(id);
+    .prepare("DELETE FROM study_items WHERE id = ? AND user_id = ?")
+    .run(id, userId);
   return Number(result.changes) > 0;
+}
+
+export function deleteAllStudyItems(userId: string): void {
+  getDb().prepare("DELETE FROM study_items WHERE user_id = ?").run(userId);
 }

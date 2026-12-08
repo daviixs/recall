@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { AppError, notFound, upstreamFailed } from "../http/errors.js";
+import { type AppEnv, AppError, notFound, upstreamFailed } from "../http/errors.js";
 import { validate } from "../http/validate.js";
 import { answerBodySchema } from "../schemas/cards.js";
 import {
@@ -12,7 +12,7 @@ import {
   resetCardsState,
 } from "../services/cards.js";
 
-export const cardsRoutes = new Hono();
+export const cardsRoutes = new Hono<AppEnv>();
 
 /** Erro de serviço com `status: 400` (entrada do cliente), traduzido no onError. */
 function isClientError(err: unknown): boolean {
@@ -83,7 +83,7 @@ cardsRoutes.post(
     const { answer } = c.req.valid("json");
     let outcome: Awaited<ReturnType<typeof answerCard>>;
     try {
-      outcome = await answerCard(id, answer);
+      outcome = await answerCard(c.get("userId"), id, answer);
     } catch (err) {
       if (err instanceof AppError || isClientError(err)) throw err;
       console.error("[cards] correção falhou", err);

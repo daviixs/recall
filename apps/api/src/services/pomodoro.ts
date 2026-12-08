@@ -64,7 +64,7 @@ function persist(): void {
   savePomodoro(toRow(state));
 }
 
-function syncRemaining(now = Date.now()): void {
+function syncRemaining(userId: string, now = Date.now()): void {
   const current = ensureState();
   if (!current.isRunning || current.endsAtMs == null) return;
 
@@ -72,12 +72,12 @@ function syncRemaining(now = Date.now()): void {
   current.remainingSeconds = left;
 
   if (left <= 0) {
-    completePhase();
+    completePhase(userId);
   }
 }
 
-function toPublic(now = Date.now()): PomodoroState {
-  syncRemaining(now);
+function toPublic(userId: string, now = Date.now()): PomodoroState {
+  syncRemaining(userId, now);
   const current = ensureState();
   const total = phaseSeconds(current.phase, current.settings);
   return {
@@ -108,7 +108,7 @@ function pauseInternal(): void {
   current.endsAtMs = null;
 }
 
-function completePhase(): void {
+function completePhase(userId: string): void {
   const current = ensureState();
   current.isRunning = false;
   current.endsAtMs = null;
@@ -116,15 +116,15 @@ function completePhase(): void {
   if (current.phase === "focus") {
     current.completedFocusSessions += 1;
     const task = current.selectedTaskId
-      ? listStudyItems().find((item) => item.id === current.selectedTaskId)
+      ? listStudyItems(userId).find((item) => item.id === current.selectedTaskId)
       : undefined;
-    recordDayEvent({
+    recordDayEvent(userId, {
       kind: "pomodoro",
       title: task?.title ?? "Pomodoro",
       detail: `${current.settings.focusMinutes} min de foco`,
     });
     if (current.selectedTaskId) {
-      moveStudyItem(current.selectedTaskId, "done");
+      moveStudyItem(userId, current.selectedTaskId, "done");
     }
     current.phase = "shortBreak";
     current.remainingSeconds = phaseSeconds("shortBreak", current.settings);
@@ -134,11 +134,12 @@ function completePhase(): void {
   }
 }
 
-export function getPomodoroState(): PomodoroState {
-  return toPublic();
+export function getPomodoroState(userId: string): PomodoroState {
+  return toPublic(userId);
 }
 
 export function updatePomodoroSettings(
+  userId: string,
   patch: Partial<PomodoroSettings>,
 ): PomodoroState {
   const current = ensureState();
@@ -153,13 +154,16 @@ export function updatePomodoroSettings(
   }
 
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
-export function selectPomodoroTask(taskId: string | null): PomodoroState {
+export function selectPomodoroTask(
+  userId: string,
+  taskId: string | null,
+): PomodoroState {
   const current = ensureState();
   if (taskId != null) {
-    const item = listStudyItems().find((i) => i.id === taskId);
+    const item = listStudyItems(userId).find((i) => i.id === taskId);
     if (!item) {
       throw Object.assign(new Error("task_not_found"), { status: 404 });
     }
@@ -169,22 +173,22 @@ export function selectPomodoroTask(taskId: string | null): PomodoroState {
   }
   current.selectedTaskId = taskId;
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
-export function startPomodoro(): PomodoroState {
-  syncRemaining();
+export function startPomodoro(userId: string): PomodoroState {
+  syncRemaining(userId);
   const current = ensureState();
-  if (current.isRunning) return toPublic();
+  if (current.isRunning) return toPublic(userId);
 
   if (current.phase === "focus" && !current.selectedTaskId) {
     throw Object.assign(new Error("select_task_required"), { status: 400 });
   }
 
   if (current.phase === "focus" && current.selectedTaskId) {
-    const item = listStudyItems().find((i) => i.id === current.selectedTaskId);
+    const item = listStudyItems(userId).find((i) => i.id === current.selectedTaskId);
     if (item?.column === "todo") {
-      moveStudyItem(current.selectedTaskId, "doing");
+      moveStudyItem(userId, current.selectedTaskId, "doing");
     }
   }
 
@@ -195,26 +199,29 @@ export function startPomodoro(): PomodoroState {
   current.isRunning = true;
   current.endsAtMs = Date.now() + current.remainingSeconds * 1000;
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
-export function pausePomodoro(): PomodoroState {
-  syncRemaining();
+export function pausePomodoro(userId: string): PomodoroState {
+  syncRemaining(userId);
   pauseInternal();
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
-export function resetPomodoro(): PomodoroState {
+export function resetPomodoro(userId: string): PomodoroState {
   const current = ensureState();
   pauseInternal();
   current.remainingSeconds = phaseSeconds(current.phase, current.settings);
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
 /** Troca Foco/Pausa só com timer parado (tabs UI). Não conta sessão. */
-export function setPomodoroPhase(phase: PomodoroPhase): PomodoroState {
+export function setPomodoroPhase(
+  userId: string,
+  phase: PomodoroPhase,
+): PomodoroState {
   const current = ensureState();
   if (current.isRunning) {
     throw Object.assign(new Error("timer_running"), { status: 400 });
@@ -222,17 +229,17 @@ export function setPomodoroPhase(phase: PomodoroPhase): PomodoroState {
   current.phase = phase;
   current.remainingSeconds = phaseSeconds(phase, current.settings);
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
-export function skipPomodoro(): PomodoroState {
+export function skipPomodoro(userId: string): PomodoroState {
   pauseInternal();
-  completePhase();
+  completePhase(userId);
   persist();
-  return toPublic();
+  return toPublic(userId);
 }
 
-export function resetPomodoroAll(): PomodoroState {
+export function resetPomodoroAll(userId: string): PomodoroState {
   const settings = DEFAULT_POMODORO_SETTINGS;
   state = {
     phase: "focus",
@@ -244,5 +251,5 @@ export function resetPomodoroAll(): PomodoroState {
     endsAtMs: null,
   };
   persist();
-  return toPublic();
+  return toPublic(userId);
 }

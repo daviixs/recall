@@ -3,8 +3,7 @@ import type {
   DayStatus,
   MonthGoal,
 } from "../schemas/home.js";
-import { DAY_FOLDER_RE } from "../schemas/vault.js";
-import { listVaultDays } from "./vault.js";
+import { listDaysWithEvents } from "../db/repos/day-log.js";
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -35,51 +34,9 @@ function buildMonthGoal(studiedDays: number, elapsedDays: number): MonthGoal {
   };
 }
 
-/** Converte `DD-MM-YY` ou `DD-MM-YYYY` → `{ year, month, day }` local. */
-export function parseDayFolder(
-  folder: string,
-): { year: number; month: number; day: number } | null {
-  if (!DAY_FOLDER_RE.test(folder)) return null;
-  const [dd, mm, yy] = folder.split("-");
-  if (!dd || !mm || !yy) return null;
-  const day = Number(dd);
-  const month = Number(mm);
-  let year = Number(yy);
-  if (yy.length === 2) {
-    year = year >= 70 ? 1900 + year : 2000 + year;
-  }
-  if (
-    !Number.isFinite(day) ||
-    !Number.isFinite(month) ||
-    !Number.isFinite(year) ||
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > 31
-  ) {
-    return null;
-  }
-  return { year, month, day };
-}
-
-/**
- * Pastas do vault com pelo menos 1 .md → set de YYYY-MM-DD.
- * Se vault nao configurado/ilegivel, devolve set vazio.
- */
-export async function loadStudiedDateKeys(): Promise<Set<string>> {
-  try {
-    const { days } = await listVaultDays();
-    const keys = new Set<string>();
-    for (const entry of days) {
-      if (entry.markdownCount <= 0) continue;
-      const parsed = parseDayFolder(entry.folder);
-      if (!parsed) continue;
-      keys.add(toDateKey(parsed.year, parsed.month, parsed.day));
-    }
-    return keys;
-  } catch {
-    return new Set();
-  }
+/** Dias (YYYY-MM-DD) com algum evento do usuário (estudo, revisão, Pomodoro…). */
+export function loadStudiedDateKeys(userId: string): Set<string> {
+  return new Set(listDaysWithEvents(userId));
 }
 
 export function buildVaultCalendar(options: {
@@ -132,7 +89,8 @@ export function buildVaultCalendar(options: {
     } else if (hasStudy) {
       status = "studied";
     } else {
-      status = "missed";
+      // Passado sem estudo: neutro (não marcar falha retrospectiva).
+      status = "empty";
     }
 
     days.push({
