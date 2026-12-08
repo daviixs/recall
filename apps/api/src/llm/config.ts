@@ -10,6 +10,7 @@ const PROVIDER_IDS: LlmProviderId[] = [
   "groq",
   "deepseek",
   "mistral",
+  "opencode",
 ];
 
 export type LlmRuntimeConfig = {
@@ -49,6 +50,7 @@ function envApiKeys(): Partial<Record<LlmProviderId, string>> {
     groq: readKey("GROQ_API_KEY"),
     deepseek: readKey("DEEPSEEK_API_KEY"),
     mistral: readKey("MISTRAL_API_KEY"),
+    opencode: readKey("OPENCODE_API_KEY"),
   };
 }
 

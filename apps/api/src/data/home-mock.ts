@@ -97,39 +97,9 @@ function buildCalendar(now: Date): { days: CalendarDay[]; goal: MonthGoal; month
   };
 }
 
+/** App começa zerado: o usuário cria os próprios itens. */
 function buildStudyItems(): StudyItem[] {
-  return [
-    {
-      id: randomUUID(),
-      title: "Classes de palavras",
-      detail: "Revisão D+1 · gramática",
-      column: "todo",
-    },
-    {
-      id: randomUUID(),
-      title: "Edital 2022",
-      detail: "Fase 0 · leitura guiada",
-      column: "todo",
-    },
-    {
-      id: randomUUID(),
-      title: "SwiftUI layout",
-      detail: "Notas de hoje · ESTUDOS",
-      column: "doing",
-    },
-    {
-      id: randomUUID(),
-      title: "SRS — cartões LLM",
-      detail: "Sessão de perguntas",
-      column: "doing",
-    },
-    {
-      id: randomUUID(),
-      title: "Machado — capítulo 2",
-      detail: "Leitura da noite",
-      column: "done",
-    },
-  ];
+  return [];
 }
 
 function buildPlanEntries(): PlanEntry[] {

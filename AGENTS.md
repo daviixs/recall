@@ -72,7 +72,7 @@ Já existe:
 
 - Backend: `apps/api` com padrão **adapter** (`LlmProvider`: `generatePack` + `gradeAnswer`).
 - **Default de produto:** OpenRouter (`LLM_PROVIDER=openrouter`).
-- Usuário pode trocar provider via env / `POST /api/llm/provider`: OpenAI, Anthropic, Google Gemini, Groq, DeepSeek, Mistral, Mock.
+- Usuário pode trocar provider via env / `POST /api/llm/provider`: OpenAI, Anthropic, Google Gemini, Groq, DeepSeek, Mistral, OpenCode Zen, Mock. Modelo por provider escolhido em Ajustes → `POST /api/llm/model` (lista via `GET /api/llm/models`).
 - API keys: **Keychain no Mac** (produto) → `POST /api/llm/keys` (RAM). `.env` = fallback de dev. Nunca no git. Sem key → mock.
 - Spec/plano Keychain: `docs/superpowers/specs/2026-12-04-llm-keychain-design.md`, `docs/superpowers/plans/2026-12-04-llm-keychain.md`.
 - Docs: `docs/llm-providers.md`.

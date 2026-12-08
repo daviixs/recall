@@ -86,4 +86,15 @@ export const PROVIDER_CATALOG: Record<string, LlmProviderInfo> = {
     openaiCompatible: true,
     docsUrl: "https://docs.mistral.ai/api/",
   },
+  opencode: {
+    id: "opencode",
+    name: "OpenCode Zen",
+    auth: "api_key",
+    envKey: "OPENCODE_API_KEY",
+    // Só modelos com recommended_api = chat-completions funcionam neste adapter.
+    defaultBaseUrl: "https://opencode.ai/zen/v1",
+    defaultModel: "deepseek-v4.1-flash",
+    openaiCompatible: true,
+    docsUrl: "https://opencode.ai/docs/zen",
+  },
 };

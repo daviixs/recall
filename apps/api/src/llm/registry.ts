@@ -11,6 +11,30 @@ import { resolveKeySource } from "./runtime-keys.js";
 import type { LlmProvider, LlmProviderId, LlmProviderInfo } from "./types.js";
 
 let overrideProvider: LlmProviderId | undefined;
+/** Modelo escolhido no app, por provider (RAM). */
+const modelOverrides: Partial<Record<LlmProviderId, string>> = {};
+
+export function setProviderModel(id: LlmProviderId, model: string | null): void {
+  if (!PROVIDER_CATALOG[id]) {
+    throw new Error(`unknown_provider: ${id}`);
+  }
+  const trimmed = model?.trim();
+  if (trimmed) modelOverrides[id] = trimmed;
+  else delete modelOverrides[id];
+}
+
+/** Modelo efetivo: escolha do app > LLM_MODEL (só p/ provider do env) > default do catálogo. */
+export function resolveModel(
+  id: LlmProviderId,
+  config: LlmRuntimeConfig = loadLlmConfig(),
+): string {
+  return (
+    modelOverrides[id] ??
+    (id === config.provider ? config.model : undefined) ??
+    PROVIDER_CATALOG[id]?.defaultModel ??
+    ""
+  );
+}
 
 export function listProviders(): LlmProviderInfo[] {
   return Object.values(PROVIDER_CATALOG);
@@ -39,9 +63,13 @@ function hasKey(config: LlmRuntimeConfig, id: LlmProviderId): boolean {
  * Default de produto: OpenRouter. Sem key → Mock (dev seguro).
  */
 export function resolveLlmProvider(
-  config: LlmRuntimeConfig = loadLlmConfig(),
+  baseConfig: LlmRuntimeConfig = loadLlmConfig(),
 ): LlmProvider {
-  const requested = getActiveProviderId(config);
+  const requested = getActiveProviderId(baseConfig);
+  const config: LlmRuntimeConfig = {
+    ...baseConfig,
+    model: resolveModel(requested, baseConfig),
+  };
 
   if (requested === "mock" || !hasKey(config, requested)) {
     if (requested !== "mock" && !hasKey(config, requested)) {
@@ -88,11 +116,12 @@ export function getLlmStatus() {
     active,
     fallbackToMock: active !== "mock" && !hasKey(config, active),
     defaultProductProvider: "openrouter" as const,
-    model: config.model ?? PROVIDER_CATALOG[active]?.defaultModel ?? null,
+    model: resolveModel(active, config) || null,
     providers: listProviders().map((p) => ({
       ...p,
       configured: hasKey(config, p.id),
       selected: p.id === active,
+      model: resolveModel(p.id, config),
       keySource: resolveKeySource(p.id, envKeys),
     })),
   };

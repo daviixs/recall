@@ -15,7 +15,8 @@ export type LlmProviderId =
   | "google"
   | "groq"
   | "deepseek"
-  | "mistral";
+  | "mistral"
+  | "opencode";
 
 export type LlmProviderInfo = {
   id: LlmProviderId;

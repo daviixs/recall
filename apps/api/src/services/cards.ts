@@ -1,4 +1,3 @@
-import { createCardsSeed } from "../data/cards-mock.js";
 import {
   appendPack,
   countCards,
@@ -28,7 +27,8 @@ type CardsState = {
   cards: FlashCard[];
 };
 
-let state: CardsState = createCardsSeed();
+/** App começa zerado: cards só nascem das notas do usuário. */
+let state: CardsState = { notes: [], cards: [] };
 let hydrated = false;
 
 function ensureHydrated(): void {
@@ -290,7 +290,7 @@ export async function answerCard(
 }
 
 export function resetCardsState(): ReturnType<typeof getLibrary> {
-  state = createCardsSeed();
+  state = { notes: [], cards: [] };
   replaceCardsLibrary(state.notes, state.cards);
   hydrated = true;
   return getLibrary();
