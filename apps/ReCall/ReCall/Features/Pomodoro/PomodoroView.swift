@@ -1,36 +1,34 @@
-import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private enum StudyTaskDrag {
-    /// UTI dedicado — plainText no macOS compete com seleção de texto e falha no drop.
-    static let utType = UTType(exportedAs: "app.recall.study-item-id")
+/// Payload de drag do kanban → foco (Transferable é mais confiável que NSItemProvider no macOS).
+private struct StudyItemIDPayload: Codable, Hashable, Transferable {
+    let id: UUID
 
-    static func provider(for id: UUID) -> NSItemProvider {
-        let provider = NSItemProvider()
-        let data = Data(id.uuidString.utf8)
-        provider.registerDataRepresentation(forTypeIdentifier: utType.identifier, visibility: .all) { completion in
-            completion(data, nil)
-            return nil
-        }
-        return provider
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: contentType)
     }
 
-    static func loadID(
-        from providers: [NSItemProvider],
-        completion: @escaping @MainActor (UUID?) -> Void
-    ) {
-        guard let provider = providers.first(where: {
-            $0.hasItemConformingToTypeIdentifier(utType.identifier)
-        }) else {
-            Task { @MainActor in completion(nil) }
-            return
-        }
-        provider.loadDataRepresentation(forTypeIdentifier: utType.identifier) { data, _ in
-            let id = data
-                .flatMap { String(data: $0, encoding: .utf8) }
-                .flatMap(UUID.init(uuidString:))
-            Task { @MainActor in completion(id) }
+    static let contentType = UTType(exportedAs: "app.recall.study-item-id")
+}
+
+private struct StudyItemDragModifier: ViewModifier {
+    let id: UUID
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.draggable(StudyItemIDPayload(id: id)) {
+                Text("Tarefa")
+                    .font(Theme.metaFont)
+                    .padding(8)
+                    .background(Theme.accent.opacity(0.9))
+                    .foregroundStyle(Theme.bg)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        } else {
+            content
         }
     }
 }
@@ -110,9 +108,9 @@ struct PomodoroView: View {
         .padding(.vertical, 20)
         .frame(maxWidth: .infinity)
         .liquidGlassCard(tint: .warm, cornerRadius: 22)
-        .onDrop(of: [StudyTaskDrag.utType], isTargeted: $timerDropTargeted) { providers in
-            acceptAssignDrop(providers)
-        }
+        .dropDestination(for: StudyItemIDPayload.self) { items, _ in
+            acceptAssign(items)
+        } isTargeted: { timerDropTargeted = $0 }
         .overlay {
             if timerDropTargeted {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -279,9 +277,9 @@ struct PomodoroView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .liquidGlassCard(cornerRadius: 18)
-        .onDrop(of: [StudyTaskDrag.utType], isTargeted: $tasksDropTargeted) { providers in
-            acceptAssignDrop(providers)
-        }
+        .dropDestination(for: StudyItemIDPayload.self) { items, _ in
+            acceptAssign(items)
+        } isTargeted: { tasksDropTargeted = $0 }
         .overlay {
             if tasksDropTargeted {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -336,7 +334,7 @@ struct PomodoroView: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onTapGesture { assignTask(item.id) }
-        .onDrag { StudyTaskDrag.provider(for: item.id) }
+        .draggable(StudyItemIDPayload(id: item.id))
     }
 
     // MARK: - Kanban
@@ -347,7 +345,7 @@ struct PomodoroView: View {
                 HStack(alignment: .firstTextBaseline) {
                     DotMatrixText(text: "KANBAN", dot: 2.4, gap: 1.0, lit: Theme.accent)
                     Spacer(minLength: 12)
-                    Text("☰ arrasta · solte na coluna ou em Tarefas")
+                    Text("Arraste o card · ou toque em Focar")
                         .font(Theme.metaFont)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
@@ -402,11 +400,14 @@ struct PomodoroView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(highlighted ? Theme.accent : Color.clear, lineWidth: 1.5)
         )
-        .onDrop(of: [StudyTaskDrag.utType], isTargeted: Binding(
-            get: { laneDropTarget == column },
-            set: { laneDropTarget = $0 ? column : (laneDropTarget == column ? nil : laneDropTarget) }
-        )) { providers in
-            acceptMoveDrop(providers, to: column)
+        .dropDestination(for: StudyItemIDPayload.self) { items, _ in
+            acceptMove(items, to: column)
+        } isTargeted: { hovering in
+            if hovering {
+                laneDropTarget = column
+            } else if laneDropTarget == column {
+                laneDropTarget = nil
+            }
         }
         .animation(.easeOut(duration: 0.15), value: highlighted)
     }
@@ -414,16 +415,15 @@ struct PomodoroView: View {
     private func kanbanCard(_ item: StudyItem) -> some View {
         let selected = pomodoro.selectedTaskID == item.id
         let isEditing = editingItemID == item.id
+        let canFocus = item.column == .todo || item.column == .doing
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                // Handle só no ☰ — Menu/TextField não engolem o drag no macOS.
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 2)
-                    .help("Arrastar")
-                    .onDrag { StudyTaskDrag.provider(for: item.id) }
+                    .help("Arrastar para Tarefas ou outra coluna")
 
                 if isEditing {
                     VStack(alignment: .leading, spacing: 6) {
@@ -464,17 +464,27 @@ struct PomodoroView: View {
                             .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if item.column == .todo || item.column == .doing {
-                            assignTask(item.id)
-                        }
-                    }
                 }
             }
 
             if !isEditing {
                 HStack(spacing: 10) {
+                    if canFocus {
+                        Button {
+                            assignTask(item.id)
+                        } label: {
+                            Text(selected ? "Focando" : "Focar")
+                                .font(Theme.metaFont)
+                                .foregroundStyle(selected ? Theme.textPrimary : Theme.bg)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(selected ? Theme.accent.opacity(0.35) : Theme.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Usar esta tarefa no Pomodoro")
+                    }
+
                     Button("Editar") { beginEdit(item) }
                         .buttonStyle(.plain)
                         .font(Theme.metaFont)
@@ -485,12 +495,13 @@ struct PomodoroView: View {
                             if column != item.column {
                                 Button(column.rawValue) {
                                     home.move(item, to: column)
+                                    if column == .done, pomodoro.selectedTaskID == item.id {
+                                        pomodoro.selectTask(nil)
+                                    } else if column == .doing {
+                                        pomodoro.selectTask(item.id)
+                                    }
                                 }
                             }
-                        }
-                        if item.column == .todo || item.column == .doing {
-                            Divider()
-                            Button("Focar nesta") { assignTask(item.id) }
                         }
                     } label: {
                         Text("Mover")
@@ -510,40 +521,42 @@ struct PomodoroView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(selected ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
         )
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .modifier(StudyItemDragModifier(id: item.id, enabled: !isEditing))
     }
 
     // MARK: - Actions
 
-    private func acceptAssignDrop(_ providers: [NSItemProvider]) -> Bool {
-        StudyTaskDrag.loadID(from: providers) { id in
-            guard let id, home.studyItems.contains(where: { $0.id == id }) else { return }
-            assignTask(id)
-        }
-        return providers.contains { $0.hasItemConformingToTypeIdentifier(StudyTaskDrag.utType.identifier) }
+    @discardableResult
+    private func acceptAssign(_ items: [StudyItemIDPayload]) -> Bool {
+        guard let id = items.first?.id,
+              home.studyItems.contains(where: { $0.id == id }) else { return false }
+        assignTask(id)
+        return true
     }
 
-    private func acceptMoveDrop(_ providers: [NSItemProvider], to column: StudyColumn) -> Bool {
-        StudyTaskDrag.loadID(from: providers) { id in
-            guard let id,
-                  let item = home.studyItems.first(where: { $0.id == id }) else { return }
-            home.move(item, to: column)
-            if column == .todo || column == .doing {
-                // Manter seleção se já estava focando este card.
-                if pomodoro.selectedTaskID == id || column == .doing {
-                    pomodoro.selectTask(id)
-                }
-            } else if pomodoro.selectedTaskID == id {
-                pomodoro.selectTask(nil)
+    @discardableResult
+    private func acceptMove(_ items: [StudyItemIDPayload], to column: StudyColumn) -> Bool {
+        guard let id = items.first?.id,
+              let item = home.studyItems.first(where: { $0.id == id }) else { return false }
+        home.move(item, to: column)
+        if column == .todo || column == .doing {
+            if pomodoro.selectedTaskID == id || column == .doing {
+                pomodoro.selectTask(id)
             }
+        } else if pomodoro.selectedTaskID == id {
+            pomodoro.selectTask(nil)
         }
-        return providers.contains { $0.hasItemConformingToTypeIdentifier(StudyTaskDrag.utType.identifier) }
+        return true
     }
 
     private func assignTask(_ id: UUID) {
-        pomodoro.selectTask(id)
-        if let item = home.studyItems.first(where: { $0.id == id }), item.column == .todo {
+        guard let item = home.studyItems.first(where: { $0.id == id }) else { return }
+        // Move primeiro (todo → doing) para a API achar a tarefa no select.
+        if item.column == .todo {
             home.move(item, to: .doing)
         }
+        pomodoro.selectTask(id)
     }
 
     private func beginEdit(_ item: StudyItem) {

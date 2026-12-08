@@ -66,36 +66,29 @@ struct HomeView: View {
 
     private var dashboard: some View {
         let showingDay = viewModel.selectedDay != nil
-        let grid = VStack(spacing: Theme.gutter) {
-            HStack(spacing: Theme.gutter) {
-                MonthGoalView(goal: viewModel.monthGoal, monthTitle: viewModel.monthTitle)
-                    .frame(maxWidth: showingDay ? 280 : .infinity)
+        let sidebarWidth: CGFloat = 320
+        let grid = HStack(alignment: .top, spacing: Theme.gutter) {
+            VStack(spacing: Theme.gutter) {
+                HStack(spacing: Theme.gutter) {
+                    MonthGoalView(goal: viewModel.monthGoal, monthTitle: viewModel.monthTitle)
+                        .frame(maxWidth: showingDay ? 280 : .infinity)
 
-                MonthCalendarView(
-                    days: viewModel.calendarDays,
-                    monthTitle: viewModel.monthTitle,
-                    selectedDay: viewModel.selectedCalendarDay,
-                    onSelectDay: { viewModel.selectCalendarDay($0) }
-                )
-                .frame(width: 320)
-
-                if let selected = viewModel.selectedDay {
-                    DayDetailView(
-                        day: selected,
-                        log: viewModel.log(for: selected.id),
-                        completedGoals: viewModel.completedGoals(for: selected.id)
-                            ?? streak.goalsCompleted(on: selected.id),
-                        isLoading: viewModel.dayDetailLoading,
-                        onClose: { viewModel.clearCalendarSelection() }
-                    )
-                    .frame(maxWidth: .infinity)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    if let selected = viewModel.selectedDay {
+                        DayDetailView(
+                            day: selected,
+                            log: viewModel.log(for: selected.id),
+                            completedGoals: viewModel.completedGoals(for: selected.id)
+                                ?? streak.goalsCompleted(on: selected.id),
+                            isLoading: viewModel.dayDetailLoading,
+                            onClose: { viewModel.clearCalendarSelection() }
+                        )
+                        .frame(maxWidth: .infinity)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
-            }
-            .frame(height: showingDay ? 320 : 260)
-            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: viewModel.selectedCalendarDay)
+                .frame(height: showingDay ? 320 : 260)
+                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: viewModel.selectedCalendarDay)
 
-            HStack(spacing: Theme.gutter) {
                 TodayPlanView(
                     entries: viewModel.planEntries,
                     progressLabel: viewModel.planProgressLabel,
@@ -104,18 +97,33 @@ struct HomeView: View {
                         cards.startSession(dueOnly: true)
                     }
                 )
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Coluna direita: calendário + kanban com gutter explícito
+            // (evita o morph do GlassEffectContainer colar os dois painéis).
+            VStack(spacing: Theme.gutter) {
+                MonthCalendarView(
+                    days: viewModel.calendarDays,
+                    monthTitle: viewModel.monthTitle,
+                    selectedDay: viewModel.selectedCalendarDay,
+                    onSelectDay: { viewModel.selectCalendarDay($0) }
+                )
+                .frame(height: showingDay ? 320 : 260)
+                .clipped()
 
                 StudyKanbanView(viewModel: viewModel)
-                    .frame(width: 300)
+                    .frame(maxHeight: .infinity)
             }
-            .frame(maxHeight: .infinity)
+            .frame(width: sidebarWidth)
         }
         .padding(Theme.gutter)
 
         return Group {
             if #available(macOS 26.0, *) {
-                GlassEffectContainer { grid }
+                // spacing baixo = glass só morpha se os painéis estiverem quase colados
+                GlassEffectContainer(spacing: 4) { grid }
             } else {
                 grid
             }
