@@ -81,7 +81,7 @@ const SCHEMA_V2 = `
     queue TEXT NOT NULL DEFAULT 'new',
     learning_step INTEGER NOT NULL DEFAULT 0,
     lapses INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY (note_id) REFERENCES study_notes(id)
+    FOREIGN KEY (note_id) REFERENCES study_notes(id) ON DELETE SET NULL
   );
   CREATE INDEX idx_flash_cards_user ON flash_cards (user_id);
 
@@ -159,7 +159,11 @@ export function migrate(db: DatabaseSync): void {
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec("COMMIT");
   } catch (err) {
-    db.exec("ROLLBACK");
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // SQLite pode já ter desfeito a transação; preserva o erro original.
+    }
     throw err;
   }
 }
