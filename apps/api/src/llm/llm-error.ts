@@ -3,14 +3,15 @@
  * resposta do provider nunca entra no erro nem no log (pode ecoar prompt/key).
  */
 export class LlmHttpError extends Error {
-  readonly status: number;
+  /** Status HTTP do provider (não é o status da nossa resposta). */
+  readonly upstreamStatus: number;
   readonly provider: string;
 
   constructor(provider: string, status: number) {
     super(`llm_http_${status}`);
     this.name = "LlmHttpError";
     this.provider = provider;
-    this.status = status;
+    this.upstreamStatus = status;
   }
 }
 
@@ -20,7 +21,7 @@ export class LlmHttpError extends Error {
  */
 export function describeLlmError(err: unknown): string {
   if (err instanceof LlmHttpError) {
-    return `provider=${err.provider} status=${err.status}`;
+    return `provider=${err.provider} status=${err.upstreamStatus}`;
   }
   if (err instanceof Error) {
     const code = /^[a-z][a-z0-9_]*/.exec(err.message)?.[0];

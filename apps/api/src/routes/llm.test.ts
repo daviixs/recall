@@ -337,6 +337,22 @@ describe("IA por usuário", () => {
     assert.equal(other.status, 200);
   });
 
+  test("provider responde 400 ao gerar → 502 geracao_falhou (não vira erro do usuário)", async () => {
+    const e = await registerUser();
+    await call("POST", "/api/llm/keys", e.token, { provider: "openrouter", apiKey: "sk-e" });
+    await call("POST", "/api/llm/provider", e.token, { provider: "openrouter" });
+    globalThis.fetch = (async () =>
+      new Response('{"error":"modelo invalido"}', { status: 400 })) as typeof fetch;
+    const res = await call("POST", "/api/cards/packs", e.token, {
+      dayFolder: "08-12-2026",
+      title: "Notas 08-12-2026",
+      body: "# crase.md\n\nCrase é a fusão da preposição a com o artigo a.",
+    });
+    assert.equal(res.status, 502);
+    const body = (await res.json()) as ErrorBody;
+    assert.equal(body.error.code, "geracao_falhou");
+  });
+
   test("erro HTTP do provider não carrega o corpo da resposta", async () => {
     globalThis.fetch = (async () =>
       new Response(`{"error":"echo ${SECRET_KEY} prompt secreto"}`, { status: 500 })) as typeof fetch;
@@ -351,7 +367,7 @@ describe("IA por usuário", () => {
         }),
       (err: unknown) => {
         assert.ok(err instanceof LlmHttpError);
-        assert.equal(err.status, 500);
+        assert.equal(err.upstreamStatus, 500);
         assert.equal(err.provider, "openrouter");
         assert.equal(err.message, "llm_http_500");
         return true;
