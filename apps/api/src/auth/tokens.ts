@@ -111,7 +111,11 @@ export function revokeRefresh(refreshToken: string): void {
 export async function verifyAccessToken(token: string): Promise<{ userId: string }> {
   try {
     const payload = await verify(token, jwtSecret(), "HS256");
-    if (typeof payload.sub === "string" && payload.sub.length > 0) {
+    if (
+      typeof payload.sub === "string" &&
+      payload.sub.length > 0 &&
+      typeof payload.exp === "number"
+    ) {
       return { userId: payload.sub };
     }
   } catch {

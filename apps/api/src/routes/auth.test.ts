@@ -4,6 +4,7 @@ import { sign } from "hono/jwt";
 import { app } from "../app.js";
 import { resetRateLimits } from "../auth/rate-limit.js";
 import { getDb } from "../db/client.js";
+import { sha256 } from "../security/crypto.js";
 import { jwtSecret } from "../security/env.js";
 import { registerUser, setupTestDb, TEST_PASSWORD } from "../test/helpers.js";
 
@@ -120,6 +121,34 @@ describe("POST /api/auth/login", () => {
     );
     assert.equal(other.status, 200);
   });
+
+  test("XFF: primeiro valor diferente e último igual → mesmo contador", async () => {
+    for (let i = 0; i < 5; i++) {
+      const res = await post(
+        "/api/auth/login",
+        { email: "ana@x.com", senha: "senha-errada-1" },
+        { "x-forwarded-for": `6.6.6.${i}, 203.0.113.7` },
+      );
+      assert.equal(res.status, 401);
+    }
+    const res = await post(
+      "/api/auth/login",
+      { email: "ana@x.com", senha: TEST_PASSWORD },
+      { "x-forwarded-for": "7.7.7.7, 203.0.113.7" },
+    );
+    assert.equal(res.status, 429);
+  });
+
+  test("21ª chamada de login no minuto pelo mesmo IP → 429 (e-mails diferentes)", async () => {
+    const headers = { "x-forwarded-for": "198.51.100.20" };
+    for (let i = 0; i < 20; i++) {
+      const res = await post("/api/auth/login", { email: `n${i}@x.com`, senha: TEST_PASSWORD }, headers);
+      assert.equal(res.status, 401);
+    }
+    const res = await post("/api/auth/login", { email: "ana@x.com", senha: TEST_PASSWORD }, headers);
+    assert.equal(res.status, 429);
+    assert.ok(res.headers.get("Retry-After"));
+  });
 });
 
 describe("GET /api/auth/me e middleware", () => {
@@ -150,6 +179,23 @@ describe("GET /api/auth/me e middleware", () => {
     const past = Math.floor(Date.now() / 1000) - 3600;
     const expired = await sign({ sub: userId, iat: past - 900, exp: past }, jwtSecret(), "HS256");
     const res = await me(expired);
+    assert.equal(res.status, 401);
+    assert.equal(await errorCode(res), "token_invalido");
+  });
+
+  test("token sem exp → 401 token_invalido", async () => {
+    const { userId } = await registerUser();
+    const noExp = await sign({ sub: userId, iat: Math.floor(Date.now() / 1000) }, jwtSecret(), "HS256");
+    const res = await me(noExp);
+    assert.equal(res.status, 401);
+    assert.equal(await errorCode(res), "token_invalido");
+  });
+
+  test("token HS512 com o mesmo segredo → 401 token_invalido", async () => {
+    const { userId } = await registerUser();
+    const iat = Math.floor(Date.now() / 1000);
+    const hs512 = await sign({ sub: userId, iat, exp: iat + 900 }, jwtSecret(), "HS512");
+    const res = await me(hs512);
     assert.equal(res.status, 401);
     assert.equal(await errorCode(res), "token_invalido");
   });
@@ -186,6 +232,16 @@ describe("POST /api/auth/refresh e /logout", () => {
 
     const afterReuse = await post("/api/auth/refresh", { refreshToken: second });
     assert.equal(afterReuse.status, 401);
+  });
+
+  test("refresh expirado → 401 sessao_expirada", async () => {
+    const { refreshToken } = await registerUser();
+    getDb()
+      .prepare("UPDATE sessions SET expires_at = ? WHERE refresh_hash = ?")
+      .run(new Date(Date.now() - 1000).toISOString(), sha256(refreshToken));
+    const res = await post("/api/auth/refresh", { refreshToken });
+    assert.equal(res.status, 401);
+    assert.equal(await errorCode(res), "sessao_expirada");
   });
 
   test("refresh desconhecido → 401 sessao_expirada", async () => {
@@ -231,14 +287,20 @@ describe("DELETE /api/auth/conta", () => {
 
   test("204 e login depois → 401", async () => {
     const email = "apagar@teste.dev";
-    const { token, refreshToken } = await registerUser(email);
+    const { token, refreshToken, userId } = await registerUser(email);
     const res = await deleteAccount(token, TEST_PASSWORD);
     assert.equal(res.status, 204);
 
     const login = await post("/api/auth/login", { email, senha: TEST_PASSWORD });
     assert.equal(login.status, 401);
     assert.equal((await post("/api/auth/refresh", { refreshToken })).status, 401);
-    assert.equal((await me(token)).status, 401);
+    const stale = await me(token);
+    assert.equal(stale.status, 401);
+    assert.equal(await errorCode(stale), "token_invalido");
+    const left = getDb()
+      .prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?")
+      .get(userId) as { n: number };
+    assert.equal(left.n, 0);
   });
 });
 

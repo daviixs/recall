@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { getDb } from "../db/client.js";
 import { type AppEnv, unauthorized } from "../http/errors.js";
 import { verifyAccessToken } from "./tokens.js";
 
@@ -21,6 +22,10 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
   if (!match) throw unauthorized();
   const { userId } = await verifyAccessToken(match[1]!);
+  // Conta apagada com token ainda dentro dos 15 min: não deixa passar.
+  if (!getDb().prepare("SELECT 1 FROM users WHERE id = ?").get(userId)) {
+    throw unauthorized("token_invalido", "Entre na sua conta para continuar.");
+  }
   c.set("userId", userId);
   await next();
 };

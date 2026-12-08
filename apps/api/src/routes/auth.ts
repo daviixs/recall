@@ -24,6 +24,9 @@ const CREDENTIAL_MAX_FAILURES = 5;
 const CREDENTIAL_WINDOW_MS = 15 * 60 * 1000;
 const REFRESH_MAX_PER_WINDOW = 30;
 const REFRESH_WINDOW_MS = 60 * 1000;
+// Teto de custo (scrypt) por IP, contando toda chamada, além do limite de falhas.
+const CREDENTIAL_CALLS_PER_MINUTE = 20;
+const CREDENTIAL_CALLS_WINDOW_MS = 60 * 1000;
 
 const emailField = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const senhaField = z.string().min(8).max(128);
@@ -45,8 +48,10 @@ export const authRoutes = new Hono<AppEnv>();
 
 authRoutes.post("/registrar", validate("json", credentialsSchema), async (c) => {
   const { email, senha } = c.req.valid("json");
-  const limitKey = `registrar:${normalizeEmail(email)}|${clientIp(c)}`;
+  const ip = clientIp(c);
+  const limitKey = `registrar:${normalizeEmail(email)}|${ip}`;
   assertNotLimited(limitKey, CREDENTIAL_MAX_FAILURES);
+  rateLimit(`registrar-ip:${ip}`, CREDENTIAL_CALLS_PER_MINUTE, CREDENTIAL_CALLS_WINDOW_MS);
 
   const passwordHash = await hashPassword(senha);
   let user;
@@ -65,8 +70,10 @@ authRoutes.post("/registrar", validate("json", credentialsSchema), async (c) => 
 
 authRoutes.post("/login", validate("json", credentialsSchema), async (c) => {
   const { email, senha } = c.req.valid("json");
-  const limitKey = `login:${normalizeEmail(email)}|${clientIp(c)}`;
+  const ip = clientIp(c);
+  const limitKey = `login:${normalizeEmail(email)}|${ip}`;
   assertNotLimited(limitKey, CREDENTIAL_MAX_FAILURES);
+  rateLimit(`login-ip:${ip}`, CREDENTIAL_CALLS_PER_MINUTE, CREDENTIAL_CALLS_WINDOW_MS);
 
   const found = findUserByEmail(email);
   if (!found) {

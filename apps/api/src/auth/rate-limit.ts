@@ -1,3 +1,4 @@
+import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 import { tooMany } from "../http/errors.js";
 
@@ -8,6 +9,28 @@ import { tooMany } from "../http/errors.js";
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
+
+/** Teto de chaves em memória; acima dele as mais antigas saem primeiro. */
+export const MAX_BUCKETS = 50_000;
+const SWEEP_INTERVAL_MS = 60_000;
+
+function sweepExpired(now = Date.now()): void {
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
+  }
+}
+
+setInterval(() => sweepExpired(), SWEEP_INTERVAL_MS).unref();
+
+/** O Map guarda ordem de inserção: as primeiras chaves são as mais antigas. */
+function enforceCap(): void {
+  if (buckets.size <= MAX_BUCKETS) return;
+  sweepExpired();
+  for (const key of buckets.keys()) {
+    if (buckets.size <= MAX_BUCKETS) break;
+    buckets.delete(key);
+  }
+}
 
 function liveBucket(key: string, now: number): Bucket | undefined {
   const bucket = buckets.get(key);
@@ -21,7 +44,10 @@ function liveBucket(key: string, now: number): Bucket | undefined {
 function bump(key: string, windowMs: number, now: number): Bucket {
   const bucket = liveBucket(key, now) ?? { count: 0, resetAt: now + windowMs };
   bucket.count += 1;
-  buckets.set(key, bucket);
+  if (!buckets.has(key)) {
+    buckets.set(key, bucket);
+    enforceCap();
+  }
   return bucket;
 }
 
@@ -53,8 +79,36 @@ export function resetRateLimits(): void {
   buckets.clear();
 }
 
-/** Primeiro IP de `x-forwarded-for`, ou `"local"`. */
+/** Quantos proxies confiáveis anexam ao `x-forwarded-for` (env `TRUSTED_PROXY_HOPS`, padrão 1). */
+function trustedProxyHops(): number | null {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim();
+  if (!raw) return 1;
+  if (!/^\d+$/.test(raw)) return null;
+  const hops = Number(raw);
+  return hops >= 1 ? hops : null;
+}
+
+function socketAddress(c: Context): string | undefined {
+  try {
+    return getConnInfo(c).remote.address || undefined;
+  } catch {
+    return undefined; // ex.: testes via app.request, sem socket
+  }
+}
+
+/**
+ * IP do cliente para rate limit. Os primeiros valores do `x-forwarded-for` vêm do
+ * próprio cliente (falsificáveis); usamos o que o proxy confiável anexou:
+ * posição `len - TRUSTED_PROXY_HOPS` (padrão: o último). Sem header ou hops
+ * inválido → endereço do socket; sem socket → `"local"`.
+ */
 export function clientIp(c: Context): string {
-  const first = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  return first || "local";
+  const hops = trustedProxyHops();
+  const header = c.req.header("x-forwarded-for");
+  if (header && hops !== null) {
+    const parts = header.split(",").map((part) => part.trim());
+    const candidate = parts[parts.length - hops];
+    if (candidate) return candidate;
+  }
+  return socketAddress(c) ?? "local";
 }
