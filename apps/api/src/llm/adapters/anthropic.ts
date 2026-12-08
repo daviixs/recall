@@ -1,3 +1,4 @@
+import { LlmHttpError } from "../llm-error.js";
 import type { FlashCard, GradeResult, StudyNote } from "../../schemas/cards.js";
 import type { LlmRuntimeConfig } from "../config.js";
 import { PROVIDER_CATALOG } from "../catalog.js";
@@ -76,10 +77,7 @@ export class AnthropicProvider implements LlmProvider {
     });
 
     if (!response.ok) {
-      const body = await response.text();
-      throw new Error(
-        `anthropic_http_${response.status}: ${body.slice(0, 400)}`,
-      );
+      throw new LlmHttpError("anthropic", response.status);
     }
 
     const data = (await response.json()) as {

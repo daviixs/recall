@@ -4,6 +4,8 @@ import { type AppEnv, upstreamFailed } from "../http/errors.js";
 import { validate } from "../http/validate.js";
 import { PROVIDER_CATALOG } from "../llm/catalog.js";
 import { connectProvider } from "../llm/connect.js";
+import { describeLlmError } from "../llm/llm-error.js";
+import { rateLimit } from "../auth/rate-limit.js";
 import { getLlmStatus, listProviders, resolveApiKey } from "../llm/registry.js";
 import type { LlmProviderId } from "../llm/types.js";
 import {
@@ -27,6 +29,9 @@ const providerIds = [
   "mistral",
   "opencode",
 ] as const;
+
+const CONNECT_MAX_PER_WINDOW = 10;
+const CONNECT_WINDOW_MS = 60_000;
 
 const keyBodySchema = z.object({
   provider: z.enum(providerIds),
@@ -120,7 +125,9 @@ llmRoutes.get(
       if (!res.ok) throw new Error(`models_http_${res.status}`);
       body = (await res.json()) as { data?: RemoteModel[] };
     } catch (err) {
-      console.error(`[llm] listar modelos falhou (${provider})`, err);
+      console.error(
+        `[llm] listar modelos falhou provider=${provider} ${describeLlmError(err)} requestId=${c.get("requestId")}`,
+      );
       throw upstreamFailed(
         "modelos_indisponiveis",
         "Não consegui listar os modelos desse provider. Tente de novo em instantes.",
@@ -144,6 +151,8 @@ llmRoutes.get(
  * e devolve os modelos. Falha → `ok: false` + motivo legível.
  */
 llmRoutes.post("/connect", validate("json", keyBodySchema), async (c) => {
+  // Cada chamada bate no provider com a key: 10/min por usuário.
+  rateLimit(`connect:${c.get("userId")}`, CONNECT_MAX_PER_WINDOW, CONNECT_WINDOW_MS);
   const { provider, apiKey } = c.req.valid("json");
   const result = await connectProvider(provider as LlmProviderId, apiKey);
   if (!result.ok) {

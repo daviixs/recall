@@ -1,6 +1,6 @@
 import { getDb } from "../db/client.js";
 import { badRequest } from "../http/errors.js";
-import { decrypt, encrypt } from "../security/crypto.js";
+import { CryptoError, decrypt, encrypt } from "../security/crypto.js";
 import { PROVIDER_CATALOG } from "./catalog.js";
 import type { LlmProviderId } from "./types.js";
 
@@ -52,7 +52,17 @@ function parseModels(raw: string | undefined): Record<string, string> {
 
 function parseKeys(enc: string | undefined): Partial<Record<LlmProviderId, string>> {
   if (!enc) return {};
-  const parsed = JSON.parse(decrypt(enc)) as Record<string, unknown>;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(decrypt(enc)) as Record<string, unknown>;
+  } catch (err) {
+    if (!(err instanceof CryptoError) && !(err instanceof SyntaxError)) throw err;
+    // Key ilegível (chave de cifra trocada / dado corrompido): vira "sem key";
+    // a UI mostra "não configurado" e o usuário reconecta (o que sobrescreve).
+    console.warn("[llm] keys de IA do usuário ilegíveis; tratando como sem key");
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
   const out: Partial<Record<LlmProviderId, string>> = {};
   for (const [id, key] of Object.entries(parsed)) {
     if (typeof key === "string" && key && PROVIDER_CATALOG[id]) {

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type AppEnv, AppError, upstreamFailed } from "../http/errors.js";
 import { validate } from "../http/validate.js";
+import { describeLlmError } from "../llm/llm-error.js";
 import { answerBodySchema, packCompositionLabel } from "../schemas/cards.js";
 import {
   answerCard,
@@ -62,7 +63,9 @@ cardsRoutes.post(
     } catch (err) {
       // Erros 400 dos serviços seguem para o onError (traduzidos lá).
       if (err instanceof AppError || isClientError(err)) throw err;
-      console.error("[cards] generatePack falhou", err);
+      console.error(
+        `[cards] generatePack falhou ${describeLlmError(err)} requestId=${c.get("requestId")}`,
+      );
       throw upstreamFailed(
         "geracao_falhou",
         "Não consegui gerar as perguntas agora. Tente de novo em instantes.",
@@ -86,7 +89,9 @@ cardsRoutes.post(
       outcome = await answerCard(c.get("userId"), id, answer);
     } catch (err) {
       if (err instanceof AppError || isClientError(err)) throw err;
-      console.error("[cards] correção falhou", err);
+      console.error(
+        `[cards] correção falhou ${describeLlmError(err)} requestId=${c.get("requestId")}`,
+      );
       throw upstreamFailed(
         "correcao_falhou",
         "Não consegui corrigir sua resposta agora. Tente de novo em instantes.",

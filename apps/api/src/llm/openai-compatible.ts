@@ -1,3 +1,5 @@
+import { LlmHttpError } from "./llm-error.js";
+
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
   content: string;
@@ -11,6 +13,8 @@ export type JsonSchemaFormat = {
 };
 
 export type OpenAiCompatRequest = {
+  /** Id do provider (só para o erro/log). */
+  provider?: string;
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -67,9 +71,7 @@ export async function chatCompletion(
     ) {
       return chatCompletion({ ...req, jsonSchema: undefined });
     }
-    throw new Error(
-      `llm_http_${response.status}: ${body.slice(0, 400) || response.statusText}`,
-    );
+    throw new LlmHttpError(req.provider ?? "openai-compat", response.status);
   }
 
   const data = (await response.json()) as {

@@ -64,6 +64,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   ): Promise<GeneratePackResult> {
     const difficulty = options?.difficulty ?? 1;
     const raw = await chatCompletion({
+      provider: this.info.id,
       baseUrl: this.baseUrl(),
       apiKey: this.apiKey(),
       model: this.model(),
@@ -92,6 +93,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   async gradeAnswer(card: FlashCard, userAnswer: string): Promise<GradeResult> {
     const raw = await chatCompletion({
+      provider: this.info.id,
       baseUrl: this.baseUrl(),
       apiKey: this.apiKey(),
       model: this.model(),

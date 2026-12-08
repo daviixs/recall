@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
 import { app } from "../app.js";
 import { getDb } from "../db/client.js";
+import { LlmHttpError } from "../llm/llm-error.js";
+import { chatCompletion } from "../llm/openai-compatible.js";
 import { registerUser, setupTestDb } from "../test/helpers.js";
 
 type ErrorBody = { error: { code: string; message: string } };
@@ -259,6 +261,102 @@ describe("IA por usuário", () => {
       delete process.env.OPENROUTER_API_KEY;
       delete process.env.LLM_PROVIDER;
     }
+  });
+
+  test("produção + usuário sem key → responder card 400 ia_nao_configurada", async () => {
+    const c = await registerUser();
+    process.env.LLM_PROVIDER = "mock";
+    try {
+      // Card criado em modo teste (mock); depois a API passa a rodar como produção.
+      const packRes = await call("POST", "/api/cards/packs", c.token, {
+        dayFolder: "08-12-2026",
+        title: "Notas 08-12-2026",
+        body: "# crase.md\n\nCrase é a fusão da preposição a com o artigo a.",
+      });
+      assert.equal(packRes.status, 201);
+      const pack = (await packRes.json()) as { cards: Array<{ id: string }> };
+      const cardId = pack.cards[0]!.id;
+
+      process.env.NODE_ENV = "production";
+      const res = await call("POST", `/api/cards/${cardId}/answer`, c.token, {
+        answer: "fusão de preposição com artigo",
+      });
+      assert.equal(res.status, 400);
+      const body = (await res.json()) as ErrorBody;
+      assert.equal(body.error.code, "ia_nao_configurada");
+      assert.match(body.error.message, /Conecte uma IA nos Ajustes/);
+    } finally {
+      process.env.NODE_ENV = "test";
+      delete process.env.LLM_PROVIDER;
+    }
+  });
+
+  test("api_keys_enc ilegível → status 200 com configured:false; reconectar sobrescreve", async () => {
+    const d = await registerUser();
+    await call("POST", "/api/llm/keys", d.token, { provider: "openrouter", apiKey: "sk-d" });
+    getDb()
+      .prepare("UPDATE user_llm SET api_keys_enc = ? WHERE user_id = ?")
+      .run("v1:lixo:lixo:lixo", d.userId);
+
+    const { body } = await status(d.token);
+    assert.equal(provider(body, "openrouter").configured, false);
+    assert.equal(provider(body, "openrouter").keySource, "none");
+
+    const put = await call("POST", "/api/llm/keys", d.token, {
+      provider: "openrouter",
+      apiKey: "sk-d-nova",
+    });
+    assert.equal(put.status, 200);
+    assert.equal(provider((await put.json()) as LlmStatus, "openrouter").keySource, "user");
+  });
+
+  test("/connect: 10 por minuto por usuário, a 11ª → 429", async () => {
+    fakeOpenRouter();
+    const e = await registerUser();
+    for (let i = 0; i < 10; i += 1) {
+      const res = await call("POST", "/api/llm/connect", e.token, {
+        provider: "openrouter",
+        apiKey: "sk-errada",
+      });
+      assert.equal(res.status, 200, `chamada ${i + 1}`);
+    }
+    const blocked = await call("POST", "/api/llm/connect", e.token, {
+      provider: "openrouter",
+      apiKey: SECRET_KEY,
+    });
+    assert.equal(blocked.status, 429);
+    assert.ok(blocked.headers.get("Retry-After"));
+    assert.equal(((await blocked.json()) as ErrorBody).error.code, "muitas_tentativas");
+    assert.equal(keysEnc(e.userId), undefined, "bloqueada não grava key");
+
+    // Outro usuário não é afetado.
+    const other = await call("POST", "/api/llm/connect", b.token, {
+      provider: "openrouter",
+      apiKey: "sk-errada",
+    });
+    assert.equal(other.status, 200);
+  });
+
+  test("erro HTTP do provider não carrega o corpo da resposta", async () => {
+    globalThis.fetch = (async () =>
+      new Response(`{"error":"echo ${SECRET_KEY} prompt secreto"}`, { status: 500 })) as typeof fetch;
+    await assert.rejects(
+      () =>
+        chatCompletion({
+          provider: "openrouter",
+          baseUrl: "https://example.invalid/v1",
+          apiKey: SECRET_KEY,
+          model: "m",
+          messages: [{ role: "user", content: "oi" }],
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof LlmHttpError);
+        assert.equal(err.status, 500);
+        assert.equal(err.provider, "openrouter");
+        assert.equal(err.message, "llm_http_500");
+        return true;
+      },
+    );
   });
 
   test("GET /api/vault/status → 404 (vault só no Mac)", async () => {

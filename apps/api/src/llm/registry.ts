@@ -87,7 +87,8 @@ export function resolveLlmProvider(userId: string): LlmProvider {
   const config: LlmRuntimeConfig = {
     provider: requested,
     model: modelFor(ctx, requested),
-    baseUrl: ctx.env?.baseUrl,
+    // LLM_BASE_URL (dev) vale só para o provider do .env, como o LLM_MODEL.
+    baseUrl: ctx.env && requested === ctx.env.provider ? ctx.env.baseUrl : undefined,
     apiKeys: { [requested]: apiKey },
     openRouterReferer: process.env.OPENROUTER_HTTP_REFERER?.trim() || undefined,
     openRouterTitle: process.env.OPENROUTER_APP_TITLE?.trim() || "ReCall",
