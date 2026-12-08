@@ -158,6 +158,7 @@ struct ReviewSessionView: View {
     }
 
     private func submitButton(disabled: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
         Button {
             viewModel.submitAnswer()
         } label: {
@@ -177,6 +178,14 @@ struct ReviewSessionView: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .opacity(disabled ? 0.45 : 1)
+
+            if let error = viewModel.submitError {
+                Text(error)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color(red: 1.0, green: 0.45, blue: 0.45))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     private func feedbackBlock(_ result: GradeResult, card: FlashCard) -> some View {

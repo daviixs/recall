@@ -22,6 +22,8 @@ final class CardsViewModel {
     var isLoading: Bool = false
     var isSubmitting: Bool = false
     var statusMessage: String?
+    /// Erro ao enviar resposta na sessão (mostrado abaixo do ENVIAR).
+    var submitError: String?
     var usesRemoteAPI: Bool = false
     var activeProviderLabel: String = "—"
     /// Ultimo nivel de dificuldade gerado (1–5), se veio da API.
@@ -196,6 +198,7 @@ final class CardsViewModel {
         guard let card = currentCard, !showingFeedback, !isSubmitting else { return }
         let answer = card.kind == .closed ? (selectedOption ?? "") : draftAnswer
         isSubmitting = true
+        submitError = nil
         defer { isSubmitting = false }
 
         guard usesRemoteAPI else {
@@ -212,7 +215,9 @@ final class CardsViewModel {
             activeProviderLabel = outcome.provider
             statusMessage = "SRS · API (\(outcome.provider))"
         } catch {
-            statusMessage = "Correcao remota falhou: \(error.localizedDescription)"
+            let reason = error.localizedDescription
+            submitError = "Não consegui corrigir agora: \(reason)"
+            statusMessage = submitError
         }
     }
 
@@ -220,6 +225,7 @@ final class CardsViewModel {
         guard showingFeedback else { return }
         showingFeedback = false
         lastResult = nil
+        submitError = nil
         draftAnswer = ""
         selectedOption = nil
         sessionIndex += 1

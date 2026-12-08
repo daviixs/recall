@@ -31,6 +31,13 @@ enum EstudosAPIError: LocalizedError {
     }
 }
 
+// MARK: - IDs
+
+extension UUID {
+    /// A API guarda UUIDs em minúsculas; `uuidString` do Swift é maiúsculo (→ 404).
+    var apiID: String { uuidString.lowercased() }
+}
+
 // MARK: - Auth
 
 struct APIAuthUser: Decodable {
@@ -396,7 +403,7 @@ final class EstudosAPIClient {
     }
 
     func answerCard(id: UUID, answer: String) async throws -> APIAnswerResponse {
-        try await post("/api/cards/\(id.uuidString)/answer", body: ["answer": answer])
+        try await post("/api/cards/\(id.apiID)/answer", body: ["answer": answer])
     }
 
     func fetchLLMStatus() async throws -> APILLMStatus {
@@ -533,7 +540,7 @@ final class EstudosAPIClient {
         if let title { payload["title"] = title }
         if let detail { payload["detail"] = detail }
         if let column { payload["column"] = column.apiValue }
-        return try await patch("/api/home/kanban/\(id.uuidString)", body: payload)
+        return try await patch("/api/home/kanban/\(id.apiID)", body: payload)
     }
 
     func moveStudyItem(id: UUID, column: StudyColumn) async throws -> APIStudyItem {
@@ -541,7 +548,7 @@ final class EstudosAPIClient {
     }
 
     func deleteStudyItem(id: UUID) async throws {
-        let _: APIOkResponse = try await delete("/api/home/kanban/\(id.uuidString)")
+        let _: APIOkResponse = try await delete("/api/home/kanban/\(id.apiID)")
     }
 
     func fetchDayDetail(date: String) async throws -> APIDayDetail {
@@ -578,17 +585,17 @@ final class EstudosAPIClient {
             var targetPerWeek: Int?
         }
         return try await patch(
-            "/api/streak/goals/\(id.uuidString)",
+            "/api/streak/goals/\(id.apiID)",
             body: Body(title: title, detail: detail, targetPerWeek: targetPerWeek)
         )
     }
 
     func archiveGoal(id: UUID) async throws -> APIStudyGoal {
-        try await postEmpty("/api/streak/goals/\(id.uuidString)/archive")
+        try await postEmpty("/api/streak/goals/\(id.apiID)/archive")
     }
 
     func toggleGoalToday(id: UUID) async throws -> APIStudyGoal {
-        try await postEmpty("/api/streak/goals/\(id.uuidString)/toggle-today")
+        try await postEmpty("/api/streak/goals/\(id.apiID)/toggle-today")
     }
 
     // MARK: Pomodoro
@@ -610,9 +617,9 @@ final class EstudosAPIClient {
 
     func selectPomodoroTask(_ taskId: UUID?) async throws -> APIPomodoroState {
         struct Body: Encodable {
-            var taskId: UUID?
+            var taskId: String?
         }
-        return try await post("/api/pomodoro/select-task", body: Body(taskId: taskId))
+        return try await post("/api/pomodoro/select-task", body: Body(taskId: taskId?.apiID))
     }
 
     func setPomodoroPhase(_ phase: String) async throws -> APIPomodoroState {
