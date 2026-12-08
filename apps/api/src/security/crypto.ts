@@ -62,10 +62,11 @@ export async function verifyPassword(plain: string, stored: string): Promise<boo
   const N = Number(parts[1]);
   const r = Number(parts[2]);
   const p = Number(parts[3]);
-  if (![N, r, p].every((v) => Number.isSafeInteger(v) && v > 0)) return false;
+  // Só aceita os parâmetros atuais: evita downgrade e custo arbitrário.
+  if (N !== SCRYPT_N || r !== SCRYPT_R || p !== SCRYPT_P) return false;
   const salt = Buffer.from(parts[4]!, "base64url");
   const expected = Buffer.from(parts[5]!, "base64url");
-  if (salt.length === 0 || expected.length === 0) return false;
+  if (salt.length !== SALT_BYTES || expected.length !== KEY_BYTES) return false;
   try {
     const actual = await scryptAsync(plain, salt, expected.length, {
       N,

@@ -7,17 +7,21 @@ type SecurityEnv = { jwtSecret: string; dataKey: Buffer };
 
 let current: SecurityEnv | null = null;
 
-function isProduction(): boolean {
-  return process.env.NODE_ENV === "production";
+/** Segredos efêmeros só quando o ambiente é explicitamente dev/test (fail-closed). */
+function allowsEphemeral(): boolean {
+  const env = process.env.NODE_ENV;
+  return env === "development" || env === "test";
 }
+
+const STRICT_BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /**
  * Valida `JWT_SECRET` e `DATA_ENCRYPTION_KEY`.
- * Produção: lança se faltarem ou forem inválidos (o chamador encerra o processo).
- * Fora de produção: valores ausentes viram efêmeros (com aviso no log).
+ * Fora de NODE_ENV=development/test: lança se faltarem ou forem inválidos (o chamador encerra).
+ * Em development/test: valores ausentes viram efêmeros (com aviso no log).
  */
 export function assertSecurityEnv(): void {
-  const production = isProduction();
+  const production = !allowsEphemeral();
   const rawJwt = process.env.JWT_SECRET?.trim() ?? "";
   const rawKey = process.env.DATA_ENCRYPTION_KEY?.trim() ?? "";
   const problems: string[] = [];
@@ -33,7 +37,7 @@ export function assertSecurityEnv(): void {
   if (!rawKey) {
     if (production) problems.push("DATA_ENCRYPTION_KEY ausente");
   } else {
-    const decoded = Buffer.from(rawKey, "base64");
+    const decoded = STRICT_BASE64.test(rawKey) ? Buffer.from(rawKey, "base64") : Buffer.alloc(0);
     if (decoded.length !== DATA_KEY_BYTES) {
       problems.push(`DATA_ENCRYPTION_KEY precisa ter ${DATA_KEY_BYTES} bytes em base64`);
     } else {
