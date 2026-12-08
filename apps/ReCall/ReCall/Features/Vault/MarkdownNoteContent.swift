@@ -45,7 +45,9 @@ enum NoteContentParser {
                 blocks.append(.image(name: name))
             } else if match.range(at: 3).location != NSNotFound {
                 let raw = ns.substring(with: match.range(at: 3)).trimmingCharacters(in: .whitespaces)
-                let name = (raw as NSString).lastPathComponent
+                // URL web fica inteira; caminho local vira só o nome do arquivo.
+                let isWeb = raw.lowercased().hasPrefix("http://") || raw.lowercased().hasPrefix("https://")
+                let name = isWeb ? raw : ((raw.removingPercentEncoding ?? raw) as NSString).lastPathComponent
                 blocks.append(.image(name: name))
             }
 
@@ -68,7 +70,10 @@ enum NoteContentParser {
 
 struct MarkdownNoteContent: View {
     let markdown: String
-    let apiBaseURL: URL
+    /// Raiz da pasta de notas no Mac.
+    let vaultRoot: URL?
+    /// Pasta onde a nota está (imagens relativas ficam aqui).
+    let noteDirectory: URL?
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
@@ -81,59 +86,116 @@ struct MarkdownNoteContent: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 case .image(let name):
-                    VaultRemoteImage(name: name, apiBaseURL: apiBaseURL)
+                    NoteImage(name: name, vaultRoot: vaultRoot, noteDirectory: noteDirectory)
                 }
             }
         }
     }
 }
 
-private struct VaultRemoteImage: View {
+/// Acha o arquivo de imagem dentro da pasta de notas (estilo Obsidian).
+enum NoteImageResolver {
+    private static let maxScannedFiles = 20_000
+
+    static func resolve(name: String, vaultRoot: URL?, noteDirectory: URL?) -> URL? {
+        let fm = FileManager.default
+        let candidates = [noteDirectory, noteDirectory?.appendingPathComponent("attachments"),
+                          vaultRoot, vaultRoot?.appendingPathComponent("attachments")]
+            .compactMap { $0?.appendingPathComponent(name) }
+        if let hit = candidates.first(where: { fm.fileExists(atPath: $0.path) }) {
+            return hit
+        }
+        guard let root = vaultRoot,
+              let walker = fm.enumerator(
+                at: root,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+              )
+        else { return nil }
+        var scanned = 0
+        for case let url as URL in walker {
+            scanned += 1
+            if scanned > maxScannedFiles { break }
+            if url.lastPathComponent == name { return url }
+        }
+        return nil
+    }
+}
+
+private struct NoteImage: View {
     let name: String
-    let apiBaseURL: URL
+    let vaultRoot: URL?
+    let noteDirectory: URL?
+
+    @State private var image: NSImage?
+    @State private var failed = false
+
+    private var webURL: URL? {
+        let lower = name.lowercased()
+        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return nil }
+        return URL(string: name)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            AsyncImage(url: assetURL) { phase in
-                switch phase {
-                case .empty:
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 120)
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Theme.hairline, lineWidth: 1)
-                        )
-                case .failure:
-                    Text("Nao foi possivel carregar: \(name)")
-                        .font(Theme.metaFont)
-                        .foregroundStyle(Theme.muted)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.04))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                @unknown default:
-                    EmptyView()
+            if let webURL {
+                AsyncImage(url: webURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        framed(image.resizable())
+                    case .failure:
+                        failure
+                    default:
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                    }
                 }
+            } else if let image {
+                framed(Image(nsImage: image).resizable())
+            } else if failed {
+                failure
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 120)
             }
 
-            Text(name)
+            Text(webURL == nil ? name : (webURL?.lastPathComponent ?? name))
                 .font(Theme.metaFont)
                 .foregroundStyle(Theme.muted)
         }
+        .task(id: name) { await loadLocal() }
     }
 
-    private var assetURL: URL? {
-        var components = URLComponents(
-            url: apiBaseURL.appendingPathComponent("api/vault/asset"),
-            resolvingAgainstBaseURL: false
-        )
-        components?.queryItems = [URLQueryItem(name: "name", value: name)]
-        return components?.url
+    private func framed(_ image: Image) -> some View {
+        image
+            .scaledToFit()
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Theme.hairline, lineWidth: 1)
+            )
+    }
+
+    private var failure: some View {
+        Text("Imagem não encontrada na pasta de notas: \(name)")
+            .font(Theme.metaFont)
+            .foregroundStyle(Theme.muted)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func loadLocal() async {
+        guard webURL == nil else { return }
+        let name = name, root = vaultRoot, dir = noteDirectory
+        let loaded: NSImage? = await Task.detached(priority: .userInitiated) {
+            guard let url = NoteImageResolver.resolve(name: name, vaultRoot: root, noteDirectory: dir) else {
+                return nil
+            }
+            return NSImage(contentsOf: url)
+        }.value
+        image = loaded
+        failed = loaded == nil
     }
 }

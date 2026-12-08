@@ -252,6 +252,11 @@ struct VaultView: View {
         }
     }
 
+    private var vaultRootURL: URL? {
+        let path = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty ? nil : URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
     private func noteReader(_ note: APIVaultNote) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(note.name)
@@ -263,7 +268,10 @@ struct VaultView: View {
             ScrollView {
                 MarkdownNoteContent(
                     markdown: note.content,
-                    apiBaseURL: settings.apiBaseURLValue
+                    vaultRoot: vaultRootURL,
+                    noteDirectory: vaultRootURL?
+                        .appendingPathComponent(note.relativePath)
+                        .deletingLastPathComponent()
                 )
             }
         }
