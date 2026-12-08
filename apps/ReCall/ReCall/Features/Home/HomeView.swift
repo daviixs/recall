@@ -47,6 +47,18 @@ struct HomeView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: tabTour.isActive)
+        .overlay(alignment: .bottom) {
+            if let message = currentError {
+                ErrorToast(message: message) { clearErrors() }
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .task(id: message) {
+                        try? await Task.sleep(for: .seconds(6))
+                        clearErrors()
+                    }
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: currentError)
         .onAppear {
             // Tour no primeiro frame — não espera a rede.
             tabTour.startIfNeeded(hasCompleted: settings.hasCompletedTabTour(userId: userId))
@@ -96,6 +108,17 @@ struct HomeView: View {
         } message: {
             Text(sessionStubMessage ?? "")
         }
+    }
+
+    /// Última falha de qualquer área (kanban, metas, foco).
+    private var currentError: String? {
+        viewModel.lastError ?? streak.lastError ?? pomodoro.lastError
+    }
+
+    private func clearErrors() {
+        viewModel.lastError = nil
+        streak.lastError = nil
+        pomodoro.lastError = nil
     }
 
     private func restartTabTour() {
@@ -210,4 +233,32 @@ struct HomeView: View {
 #Preview {
     HomeView(userId: "preview")
         .frame(width: 1120, height: 860)
+}
+
+/// Aviso curto de erro, sem texto técnico (mensagens já vêm traduzidas da API).
+private struct ErrorToast: View {
+    let message: String
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.35))
+            Text(message)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Theme.text)
+                .lineLimit(3)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.muted)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Fechar aviso")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: 560)
+        .liquidGlassCapsule()
+    }
 }

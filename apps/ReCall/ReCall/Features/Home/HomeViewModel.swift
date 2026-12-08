@@ -12,6 +12,8 @@ final class HomeViewModel {
     var planProgressLabel: String
     var usesRemoteAPI: Bool = false
     var statusMessage: String?
+    /// Falha para o usuário (aviso flutuante na Home).
+    var lastError: String?
     /// startOfDay → log do dia (API quando online; local como fallback).
     var dayLogs: [Date: DayLog] = [:]
     /// Metas concluídas no dia vindas de GET /api/home/day (sobrepõe streak local).
@@ -155,7 +157,7 @@ final class HomeViewModel {
             planEntries = []
             dayLogs = [:]
             dayCompletedGoals = [:]
-            statusMessage = "API indisponivel: \(error.localizedDescription)"
+            lastError = "Sem conexão com o servidor: \(error.localizedDescription)"
         }
     }
 
@@ -184,7 +186,7 @@ final class HomeViewModel {
                     await loadDayDetail(for: .now)
                 }
             } catch {
-                statusMessage = "Falha ao mover: \(error.localizedDescription)"
+                lastError = "Falha ao mover: \(error.localizedDescription)"
                 await loadFromAPI()
             }
         }
@@ -222,7 +224,7 @@ final class HomeViewModel {
                 }
             } catch {
                 studyItems.removeAll { $0.id == item.id }
-                statusMessage = "Falha ao criar: \(error.localizedDescription)"
+                lastError = "Falha ao criar: \(error.localizedDescription)"
             }
         }
         return item
@@ -252,7 +254,7 @@ final class HomeViewModel {
                     studyItems[idx] = domain
                 }
             } catch {
-                statusMessage = "Falha ao editar: \(error.localizedDescription)"
+                lastError = "Falha ao editar: \(error.localizedDescription)"
                 await loadFromAPI()
             }
         }
@@ -265,7 +267,7 @@ final class HomeViewModel {
             do {
                 try await api.deleteStudyItem(id: id)
             } catch {
-                statusMessage = "Falha ao apagar: \(error.localizedDescription)"
+                lastError = "Falha ao apagar: \(error.localizedDescription)"
                 await loadFromAPI()
             }
         }

@@ -18,6 +18,8 @@ final class PomodoroViewModel {
     var breakMinutes: Int = 5
     var usesRemoteAPI: Bool = false
     var statusMessage: String?
+    /// Falha para o usuário (aviso flutuante na Home).
+    var lastError: String?
 
     private var tickTask: Task<Void, Never>?
     private let api: EstudosAPIClient
@@ -47,7 +49,7 @@ final class PomodoroViewModel {
             }
         } catch {
             usesRemoteAPI = false
-            statusMessage = "API indisponivel: \(error.localizedDescription)"
+            lastError = "Sem conexão com o servidor: \(error.localizedDescription)"
         }
     }
 
@@ -59,7 +61,7 @@ final class PomodoroViewModel {
                 let state = try await api.selectPomodoroTask(id)
                 apply(state, preserveRunningTick: true)
             } catch {
-                statusMessage = "Falha ao selecionar tarefa"
+                lastError = "Falha ao selecionar tarefa"
             }
         }
     }
@@ -76,7 +78,7 @@ final class PomodoroViewModel {
                 let state = try await api.setPomodoroPhase(apiPhase)
                 apply(state)
             } catch {
-                statusMessage = "Falha ao trocar fase"
+                lastError = "Falha ao trocar fase"
             }
         }
     }
@@ -104,7 +106,7 @@ final class PomodoroViewModel {
                     apply(state)
                     startLocalTick(home: home)
                 } catch {
-                    statusMessage = "Falha ao iniciar: \(error.localizedDescription)"
+                    lastError = "Falha ao iniciar: \(error.localizedDescription)"
                 }
             }
             return
@@ -124,7 +126,7 @@ final class PomodoroViewModel {
                 let state = try await api.pausePomodoro()
                 apply(state)
             } catch {
-                statusMessage = "Falha ao pausar"
+                lastError = "Falha ao pausar"
             }
         }
     }
@@ -137,7 +139,7 @@ final class PomodoroViewModel {
                     let state = try await api.resetPomodoro()
                     apply(state)
                 } catch {
-                    statusMessage = "Falha ao resetar"
+                    lastError = "Falha ao resetar"
                     remainingSeconds = phaseSeconds
                     isRunning = false
                 }
@@ -168,7 +170,7 @@ final class PomodoroViewModel {
                     }
                     apply(state)
                 } catch {
-                    statusMessage = "Falha ao pular"
+                    lastError = "Falha ao pular"
                     completePhaseLocal(home: home)
                 }
             }
@@ -197,7 +199,7 @@ final class PomodoroViewModel {
                 )
                 apply(state, preserveRunningTick: isRunning)
             } catch {
-                statusMessage = "Falha ao salvar duração"
+                lastError = "Falha ao salvar duração"
             }
         }
     }

@@ -12,6 +12,8 @@ final class StreakViewModel {
     var editingGoalID: UUID?
     var usesRemoteAPI: Bool = false
     var statusMessage: String?
+    /// Falha para o usuário (aviso flutuante na Home).
+    var lastError: String?
 
     private let calendar: Calendar
     private let api: EstudosAPIClient
@@ -47,7 +49,7 @@ final class StreakViewModel {
         } catch {
             usesRemoteAPI = false
             goals = []
-            statusMessage = "API indisponivel: \(error.localizedDescription)"
+            lastError = "Sem conexão com o servidor: \(error.localizedDescription)"
         }
     }
 
@@ -109,7 +111,7 @@ final class StreakViewModel {
                     goals.insert(created.toDomain(calendar: calendar), at: 0)
                 }
             } catch {
-                statusMessage = "Falha ao salvar meta: \(error.localizedDescription)"
+                lastError = "Falha ao salvar meta: \(error.localizedDescription)"
                 await loadFromAPI()
             }
         }
@@ -126,7 +128,7 @@ final class StreakViewModel {
                 let archived = try await api.archiveGoal(id: goal.id)
                 upsert(archived.toDomain(calendar: calendar))
             } catch {
-                statusMessage = "Falha ao arquivar: \(error.localizedDescription)"
+                lastError = "Falha ao arquivar: \(error.localizedDescription)"
                 await loadFromAPI()
             }
         }
@@ -143,7 +145,7 @@ final class StreakViewModel {
                 let updated = try await api.toggleGoalToday(id: goal.id)
                 upsert(updated.toDomain(calendar: calendar))
             } catch {
-                statusMessage = "Falha ao marcar dia: \(error.localizedDescription)"
+                lastError = "Falha ao marcar dia: \(error.localizedDescription)"
                 await loadFromAPI()
             }
         }
