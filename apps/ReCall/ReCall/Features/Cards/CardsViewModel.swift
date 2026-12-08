@@ -116,7 +116,7 @@ final class CardsViewModel {
         do {
             let root = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let folder else {
-                throw LocalVaultError.dayNotFound("(escolha um dia no Vault)")
+                throw LocalVaultError.dayNotFound("(escolha um dia em Notas)")
             }
             guard !root.isEmpty else { throw LocalVaultError.vaultPathMissing }
 

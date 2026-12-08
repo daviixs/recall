@@ -127,7 +127,7 @@ struct VaultView: View {
 
     private var pathControls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Raiz do vault")
+            Text("Pasta de notas")
                 .font(Theme.metaFont)
                 .foregroundStyle(Theme.accent)
             TextField("/caminho/para/Estudos", text: $settings.vaultPath)
@@ -275,7 +275,7 @@ struct VaultView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Usar esta pasta"
-        panel.message = "Escolha a raiz do vault (pasta com dias DD-MM-YY ou DD-MM-YYYY)"
+        panel.message = "Escolha a pasta de notas (pasta com dias DD-MM-YY ou DD-MM-YYYY)"
         if panel.runModal() == .OK, let url = panel.url {
             settings.vaultPath = url.path
             Task { await applyPathAndRefresh() }
@@ -300,7 +300,7 @@ struct VaultView: View {
         defer { isBusy = false }
         do {
             try refreshLocalVault(root: path)
-            message = "Vault local pronto."
+            message = "Notas prontas."
         } catch {
             message = error.localizedDescription
         }
@@ -320,7 +320,7 @@ struct VaultView: View {
                 return
             }
             try refreshLocalVault(root: path)
-            message = "OK · vault no Mac"
+            message = "OK · notas no Mac"
         } catch {
             message = error.localizedDescription
         }

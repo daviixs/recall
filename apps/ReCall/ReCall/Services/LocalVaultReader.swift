@@ -94,7 +94,7 @@ enum LocalVaultError: LocalizedError {
         case .dayHasNoMarkdown(let day):
             return "Nenhum .md em \(day)"
         case .vaultPathMissing:
-            return "Defina a pasta ESTUDOS em Vault / Ajustes"
+            return "Defina a pasta ESTUDOS em Notas / Ajustes"
         }
     }
 }

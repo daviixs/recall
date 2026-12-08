@@ -40,7 +40,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .home: "home"
         case .study: "estudar"
         case .streak: "metas"
-        case .vault: "vault"
+        case .vault: "notas"
         case .settings: "ajustes"
         case .pomodoro: "foco"
         case .session: "cards"
@@ -58,7 +58,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .vault:
             "Conecte a pasta ESTUDOS e leia as notas .md do dia."
         case .settings:
-            "Caminho do vault, provedor LLM e preferências do app."
+            "Pasta de notas, provedor LLM e preferências do app."
         case .pomodoro:
             "Timer de foco com tarefas puxadas do kanban."
         case .session:
