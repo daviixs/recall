@@ -53,7 +53,7 @@ export function unauthorized(
 }
 
 export function forbidden(): AppError {
-  return new AppError(403, "proibido", "Você não tem acesso a este recurso.");
+  return new AppError(403, "sem_permissao", "Você não tem acesso a este item.");
 }
 
 /** `what` é a expressão completa, ex.: `notFound("essa tarefa")`. */
