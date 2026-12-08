@@ -8,19 +8,23 @@ struct ReCallApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                ReferenceBackgroundView()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-
-                HomeView()
-                    .frame(minWidth: 1040, minHeight: 740)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HomeView()
+                .frame(minWidth: 960, minHeight: 680)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Fundo como background: a foto (scaledToFill) não dita o tamanho do layout.
+                .background {
+                    // Recorta a foto no próprio fundo (incluindo a barra de título).
+                    Color.clear
+                        .overlay { ReferenceBackgroundView() }
+                        .clipped()
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
             .background(Theme.bg)
             .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
         .defaultSize(width: 1120, height: 860)
         .commands {
             CommandGroup(replacing: .newItem) {}

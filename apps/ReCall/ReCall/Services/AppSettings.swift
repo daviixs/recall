@@ -9,17 +9,27 @@ final class AppSettings {
     private enum Keys {
         static let apiBaseURL = "apiBaseURL"
         static let llmProvider = "llmProvider"
+        static let llmModels = "llmModels"
         static let vaultPath = "vaultPath"
         static let lastVaultDayFolder = "lastVaultDayFolder"
     }
 
-    var apiBaseURL: String {
-        didSet { UserDefaults.standard.set(apiBaseURL, forKey: Keys.apiBaseURL) }
-    }
+    /// URL da API fixa (não editável na UI).
+    let apiBaseURL: String = AppSettings.defaultAPIBaseURL
 
     /// Provider preferido (enviado ao backend). Default de produto: openrouter.
     var llmProvider: String {
         didSet { UserDefaults.standard.set(llmProvider, forKey: Keys.llmProvider) }
+    }
+
+    /// Modelo escolhido por provider (vazio = default do catálogo).
+    var llmModels: [String: String] {
+        didSet { UserDefaults.standard.set(llmModels, forKey: Keys.llmModels) }
+    }
+
+    func llmModel(for provider: String) -> String? {
+        let value = llmModels[provider]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
     }
 
     /// Raiz local do vault (cada usuario escolhe a pasta no Mac). Nao vai para o git.
@@ -41,8 +51,10 @@ final class AppSettings {
 
     private init() {
         let defaults = UserDefaults.standard
-        self.apiBaseURL = defaults.string(forKey: Keys.apiBaseURL) ?? Self.defaultAPIBaseURL
+        // Limpa override antigo salvo quando o campo existia nos Ajustes.
+        defaults.removeObject(forKey: Keys.apiBaseURL)
         self.llmProvider = defaults.string(forKey: Keys.llmProvider) ?? "openrouter"
+        self.llmModels = (defaults.dictionary(forKey: Keys.llmModels) as? [String: String]) ?? [:]
         self.vaultPath = defaults.string(forKey: Keys.vaultPath) ?? ""
         self.lastVaultDayFolder = defaults.string(forKey: Keys.lastVaultDayFolder) ?? ""
     }

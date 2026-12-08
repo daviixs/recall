@@ -97,6 +97,24 @@ struct APILLMProviderRow: Decodable, Identifiable {
     var selected: Bool
     /// runtime = Keychain inject; env = .env; none = ausente
     var keySource: String?
+    /// Modelo efetivo do provider (escolha do app ou default).
+    var model: String?
+}
+
+struct APILLMModel: Decodable, Identifiable, Hashable {
+    var id: String
+    var name: String
+}
+
+struct APILLMConnectResult: Decodable {
+    var ok: Bool
+    var reason: String?
+    var models: [APILLMModel]
+}
+
+struct APILLMModelList: Decodable {
+    var provider: String
+    var models: [APILLMModel]
 }
 
 struct APIVaultStatus: Decodable {
@@ -349,6 +367,42 @@ final class EstudosAPIClient {
             return nil
         }
         return try await setLLMKey(provider: provider, apiKey: key)
+    }
+
+    /// Troca o modelo do provider na API (nil/vazio = default do catálogo).
+    func setLLMModel(provider: String, model: String?) async throws -> APILLMStatus {
+        struct Body: Encodable {
+            var provider: String
+            var model: String?
+        }
+        let trimmed = model?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await post(
+            "/api/llm/model",
+            body: Body(provider: provider, model: (trimmed?.isEmpty ?? true) ? nil : trimmed)
+        )
+    }
+
+    /// Valida a key no provider (via API), ativa o provider e devolve os modelos.
+    func connectLLM(provider: String, apiKey: String) async throws -> APILLMConnectResult {
+        struct Body: Encodable {
+            var provider: String
+            var apiKey: String
+        }
+        return try await post("/api/llm/connect", body: Body(provider: provider, apiKey: apiKey))
+    }
+
+    func fetchLLMModels(provider: String) async throws -> [APILLMModel] {
+        let encoded = provider.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? provider
+        let list: APILLMModelList = try await get("/api/llm/models?provider=\(encoded)")
+        return list.models
+    }
+
+    /// Envia key (Keychain) + modelo escolhido para a API.
+    @discardableResult
+    func syncLLMSettings(provider: String, model: String?) async throws -> APILLMStatus? {
+        let keyStatus = try await syncLLMKeyFromKeychain(provider: provider)
+        guard provider != "mock" else { return keyStatus }
+        return try await setLLMModel(provider: provider, model: model)
     }
 
     func health() async throws -> Bool {

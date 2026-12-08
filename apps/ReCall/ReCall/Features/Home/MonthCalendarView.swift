@@ -11,7 +11,7 @@ struct MonthCalendarView: View {
 
     var body: some View {
         GlassPanel {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 DotMatrixText(text: "CALENDARIO", dot: 2.6, gap: 1.1, lit: Theme.accent)
                 Text(monthTitle)
                     .font(Theme.metaFont)
@@ -19,6 +19,7 @@ struct MonthCalendarView: View {
                 Text("Clique num dia para ver o resumo")
                     .font(Theme.metaFont)
                     .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
 
                 LazyVGrid(columns: columns, spacing: 4) {
                     ForEach(Array(weekdays.enumerated()), id: \.offset) { _, label in
@@ -31,6 +32,7 @@ struct MonthCalendarView: View {
                         dayCell(day)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
                 HStack(spacing: 12) {
                     legend(Theme.accent, "OK")
@@ -38,6 +40,7 @@ struct MonthCalendarView: View {
                     legend(Color.white.opacity(0.85), "HOJE")
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -48,7 +51,9 @@ struct MonthCalendarView: View {
         return Text("\(day.dayNumber)")
             .font(.system(size: 11, weight: day.status == .today || isSelected ? .bold : .medium, design: .monospaced))
             .foregroundStyle(foreground(for: day, selected: isSelected))
-            .frame(maxWidth: .infinity, minHeight: 26)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 22)
+            .aspectRatio(1.05, contentMode: .fit)
             .background(background(for: day, selected: isSelected))
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(

@@ -320,7 +320,7 @@ struct VaultView: View {
                 return
             }
             try refreshLocalVault(root: path)
-            message = "OK · vault no Mac · API \(settings.apiBaseURL)"
+            message = "OK · vault no Mac"
         } catch {
             message = error.localizedDescription
         }

@@ -5,9 +5,9 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case study
     case streak
     case vault
-    case settings
     case pomodoro
     case session
+    case settings
 
     var id: String { rawValue }
 

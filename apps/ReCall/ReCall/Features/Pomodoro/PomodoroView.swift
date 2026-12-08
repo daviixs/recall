@@ -48,6 +48,13 @@ struct PomodoroView: View {
         home.studyItems.filter { $0.column == .todo || $0.column == .doing }
     }
 
+    private var tasksListHeight: CGFloat {
+        let rowHeight: CGFloat = 60
+        let spacing: CGFloat = 6
+        let count = CGFloat(min(queueableTasks.count, 3))
+        return count * rowHeight + max(0, count - 1) * spacing
+    }
+
     private var selectedTask: StudyItem? {
         guard let id = pomodoro.selectedTaskID else { return nil }
         return home.studyItems.first(where: { $0.id == id })
@@ -58,15 +65,23 @@ struct PomodoroView: View {
     }
 
     var body: some View {
-        VStack(spacing: Theme.gutter) {
-            timerStack
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
+        GeometryReader { geo in
+            ScrollView(.vertical) {
+                VStack(spacing: Theme.gutter) {
+                    timerStack
+                        .frame(maxWidth: 520)
+                        .frame(maxWidth: .infinity)
+                        .fixedSize(horizontal: false, vertical: true)
 
-            kanbanColumn
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    // Kanban sempre com altura útil; a página rola quando falta espaço.
+                    kanbanColumn
+                        .frame(maxWidth: .infinity)
+                        .frame(height: max(420, geo.size.height * 0.55), alignment: .top)
+                }
+                .padding(Theme.gutter)
+            }
+            .scrollIndicators(.automatic)
         }
-        .padding(Theme.gutter)
     }
 
     // MARK: - Timer stack
@@ -271,7 +286,8 @@ struct PomodoroView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 132)
+                // Altura explícita: sem isso o kanban flexível abaixo espreme a lista a ~0.
+                .frame(height: tasksListHeight)
             }
         }
         .padding(14)

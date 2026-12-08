@@ -40,7 +40,12 @@ struct HomeView: View {
         .preferredColorScheme(.dark)
         .task {
             // Keychain → API RAM antes das features que usam LLM.
-            _ = try? await EstudosAPIClient().syncLLMKeyFromKeychain(provider: settings.llmProvider)
+            let api = EstudosAPIClient()
+            _ = try? await api.setLLMProvider(settings.llmProvider)
+            _ = try? await api.syncLLMSettings(
+                provider: settings.llmProvider,
+                model: settings.llmModel(for: settings.llmProvider)
+            )
 
             async let homeLoad: Void = viewModel.loadFromAPI()
             async let streakLoad: Void = streak.loadFromAPI()
@@ -66,67 +71,86 @@ struct HomeView: View {
 
     private var dashboard: some View {
         let showingDay = viewModel.selectedDay != nil
-        let sidebarWidth: CGFloat = 320
-        let grid = HStack(alignment: .top, spacing: Theme.gutter) {
-            VStack(spacing: Theme.gutter) {
-                HStack(spacing: Theme.gutter) {
-                    MonthGoalView(goal: viewModel.monthGoal, monthTitle: viewModel.monthTitle)
-                        .frame(maxWidth: showingDay ? 280 : .infinity)
 
-                    if let selected = viewModel.selectedDay {
-                        DayDetailView(
-                            day: selected,
-                            log: viewModel.log(for: selected.id),
-                            completedGoals: viewModel.completedGoals(for: selected.id)
-                                ?? streak.goalsCompleted(on: selected.id),
-                            isLoading: viewModel.dayDetailLoading,
-                            onClose: { viewModel.clearCalendarSelection() }
-                        )
-                        .frame(maxWidth: .infinity)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+        return GeometryReader { geo in
+            let sideWidth = min(max(geo.size.width * 0.30, 280), 420)
+            let topMin: CGFloat = showingDay ? 240 : 200
+
+            HStack(alignment: .top, spacing: Theme.gutter) {
+                VStack(spacing: Theme.gutter) {
+                    isolatedGlass {
+                    HStack(spacing: Theme.gutter) {
+                        MonthGoalView(goal: viewModel.monthGoal, monthTitle: viewModel.monthTitle)
+                            .frame(maxWidth: showingDay ? 300 : .infinity)
+                            .frame(maxHeight: .infinity)
+
+                        if let selected = viewModel.selectedDay {
+                            DayDetailView(
+                                day: selected,
+                                log: viewModel.log(for: selected.id),
+                                completedGoals: viewModel.completedGoals(for: selected.id)
+                                    ?? streak.goalsCompleted(on: selected.id),
+                                isLoading: viewModel.dayDetailLoading,
+                                onClose: { viewModel.clearCalendarSelection() }
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
                     }
+                    }
+                    .frame(minHeight: topMin)
+                    .frame(maxWidth: .infinity)
+                    // Altura pelo conteúdo: não invade o Plano de hoje.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.86), value: viewModel.selectedCalendarDay)
+
+                    isolatedGlass {
+                    TodayPlanView(
+                        entries: viewModel.planEntries,
+                        progressLabel: viewModel.planProgressLabel,
+                        onStartSession: {
+                            sidebarSelection = .session
+                            cards.startSession(dueOnly: true)
+                        }
+                    )
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .layoutPriority(2)
                 }
-                .frame(height: showingDay ? 320 : 260)
-                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: viewModel.selectedCalendarDay)
-
-                TodayPlanView(
-                    entries: viewModel.planEntries,
-                    progressLabel: viewModel.planProgressLabel,
-                    onStartSession: {
-                        sidebarSelection = .session
-                        cards.startSession(dueOnly: true)
-                    }
-                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Coluna direita: calendário + kanban com gutter explícito
-            // (evita o morph do GlassEffectContainer colar os dois painéis).
-            VStack(spacing: Theme.gutter) {
-                MonthCalendarView(
-                    days: viewModel.calendarDays,
-                    monthTitle: viewModel.monthTitle,
-                    selectedDay: viewModel.selectedCalendarDay,
-                    onSelectDay: { viewModel.selectCalendarDay($0) }
-                )
-                .frame(height: showingDay ? 320 : 260)
-                .clipped()
+                VStack(spacing: Theme.gutter) {
+                    isolatedGlass {
+                        MonthCalendarView(
+                            days: viewModel.calendarDays,
+                            monthTitle: viewModel.monthTitle,
+                            selectedDay: viewModel.selectedCalendarDay,
+                            onSelectDay: { viewModel.selectCalendarDay($0) }
+                        )
+                    }
+                    // Altura ideal do calendário (células proporcionais); o kanban fica com o resto.
+                    .fixedSize(horizontal: false, vertical: true)
 
-                StudyKanbanView(viewModel: viewModel)
+                    isolatedGlass {
+                        StudyKanbanView(viewModel: viewModel)
+                    }
                     .frame(maxHeight: .infinity)
+                    .layoutPriority(2)
+                }
+                .frame(width: sideWidth)
+                .frame(maxHeight: .infinity)
             }
-            .frame(width: sidebarWidth)
+            .padding(Theme.gutter)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .padding(Theme.gutter)
+    }
 
-        return Group {
-            if #available(macOS 26.0, *) {
-                // spacing baixo = glass só morpha se os painéis estiverem quase colados
-                GlassEffectContainer(spacing: 4) { grid }
-            } else {
-                grid
-            }
+    @ViewBuilder
+    private func isolatedGlass<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) { content() }
+        } else {
+            content()
         }
     }
 
