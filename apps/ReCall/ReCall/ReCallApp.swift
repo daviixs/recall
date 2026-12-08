@@ -22,6 +22,9 @@ struct ReCallApp: App {
                 }
             .background(Theme.bg)
             .preferredColorScheme(.dark)
+            .task {
+                await AppTelemetry.trackLaunch(apiBase: AppSettings.shared.apiBaseURLValue)
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)

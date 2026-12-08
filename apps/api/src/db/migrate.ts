@@ -1,9 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 // Filhos antes dos pais, para o DROP não esbarrar em foreign keys.
 const LEGACY_TABLES = [
+  "app_events",
   "goal_completions",
   "flash_cards",
   "day_events",
@@ -135,6 +136,22 @@ const SCHEMA_V2 = `
     ON day_events (user_id, day, created_at DESC);
 `;
 
+const SCHEMA_V3 = `
+  CREATE TABLE IF NOT EXISTS app_events (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL CHECK (
+      type IN ('app_install', 'app_open', 'register', 'login')
+    ),
+    install_id TEXT,
+    user_id TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_app_events_type_created
+    ON app_events (type, created_at);
+  CREATE INDEX IF NOT EXISTS idx_app_events_install_type
+    ON app_events (install_id, type);
+`;
+
 function userVersion(db: DatabaseSync): number {
   const row = db.prepare("PRAGMA user_version").get() as {
     user_version: number;
@@ -143,20 +160,28 @@ function userVersion(db: DatabaseSync): number {
 }
 
 /**
- * Schema v2: dados com dono (`user_id`). Bancos anteriores são de teste, então
- * as tabelas antigas são apagadas e recriadas. Idempotente: com
- * `user_version >= 2` não faz nada.
+ * Schema v2: dados com dono (`user_id`). Bancos anteriores a v2 são de teste:
+ * wipe + recreate. v3 adiciona `app_events` sem apagar dados v2.
  */
 export function migrate(db: DatabaseSync): void {
-  if (userVersion(db) >= SCHEMA_VERSION) return;
+  const version = userVersion(db);
+  if (version >= SCHEMA_VERSION) return;
 
   db.exec("BEGIN IMMEDIATE");
   try {
-    for (const table of LEGACY_TABLES) {
-      db.exec(`DROP TABLE IF EXISTS ${table}`);
+    if (version < 2) {
+      for (const table of LEGACY_TABLES) {
+        db.exec(`DROP TABLE IF EXISTS ${table}`);
+      }
+      db.exec(SCHEMA_V2);
+      db.exec("PRAGMA user_version = 2");
     }
-    db.exec(SCHEMA_V2);
-    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+
+    if (userVersion(db) < 3) {
+      db.exec(SCHEMA_V3);
+      db.exec("PRAGMA user_version = 3");
+    }
+
     db.exec("COMMIT");
   } catch (err) {
     try {

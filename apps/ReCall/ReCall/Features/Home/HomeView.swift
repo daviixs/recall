@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var settings = AppSettings.shared
     @State private var sidebarSelection: SidebarItem = .home
     @State private var sessionStubMessage: String?
+    @State private var tabTour = TabTourCoordinator()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,13 +32,27 @@ struct HomeView: View {
                 case .vault:
                     VaultView(settings: settings)
                 case .settings:
-                    SettingsView(settings: settings)
+                    SettingsView(settings: settings, onRestartTabTour: restartTabTour)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.clear)
         .preferredColorScheme(.dark)
+        .overlay {
+            if tabTour.isActive {
+                TabTourOverlay(tour: tabTour, onFinished: finishTabTour)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: tabTour.isActive)
+        .onAppear {
+            // Tour no primeiro frame — não espera a rede.
+            tabTour.startIfNeeded(hasCompleted: settings.hasCompletedTabTour)
+            if tabTour.isActive {
+                sidebarSelection = tabTour.currentItem
+            }
+        }
         .task {
             // Keychain → API RAM antes das features que usam LLM.
             let api = EstudosAPIClient()
@@ -56,6 +71,19 @@ struct HomeView: View {
                 viewModel.rebuildTodayPlan(cards: cards.cards)
             }
         }
+        .onChange(of: tabTour.stepIndex) { _, _ in
+            guard tabTour.isActive else { return }
+            withAnimation(.easeOut(duration: 0.18)) {
+                sidebarSelection = tabTour.currentItem
+            }
+        }
+        .onChange(of: tabTour.isActive) { _, active in
+            if active {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    sidebarSelection = tabTour.currentItem
+                }
+            }
+        }
         .onChange(of: viewModel.studyItems) { _, _ in
             Task { await viewModel.refreshPlan(cards: cards.cards) }
         }
@@ -67,6 +95,16 @@ struct HomeView: View {
         } message: {
             Text(sessionStubMessage ?? "")
         }
+    }
+
+    private func restartTabTour() {
+        tabTour.restart()
+        sidebarSelection = tabTour.currentItem
+    }
+
+    private func finishTabTour() {
+        settings.hasCompletedTabTour = true
+        sidebarSelection = .home
     }
 
     private var dashboard: some View {

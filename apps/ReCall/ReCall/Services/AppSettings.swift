@@ -12,6 +12,7 @@ final class AppSettings {
         static let llmModels = "llmModels"
         static let vaultPath = "vaultPath"
         static let lastVaultDayFolder = "lastVaultDayFolder"
+        static let hasCompletedTabTour = "hasCompletedTabTour"
     }
 
     /// URL da API fixa (não editável na UI).
@@ -42,6 +43,11 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(lastVaultDayFolder, forKey: Keys.lastVaultDayFolder) }
     }
 
+    /// Tour das abas no primeiro arranque já concluído.
+    var hasCompletedTabTour: Bool {
+        didSet { UserDefaults.standard.set(hasCompletedTabTour, forKey: Keys.hasCompletedTabTour) }
+    }
+
     static let defaultAPIBaseURL = "https://api.recall.davixs.com.br"
 
     var apiBaseURLValue: URL {
@@ -57,5 +63,6 @@ final class AppSettings {
         self.llmModels = (defaults.dictionary(forKey: Keys.llmModels) as? [String: String]) ?? [:]
         self.vaultPath = defaults.string(forKey: Keys.vaultPath) ?? ""
         self.lastVaultDayFolder = defaults.string(forKey: Keys.lastVaultDayFolder) ?? ""
+        self.hasCompletedTabTour = defaults.bool(forKey: Keys.hasCompletedTabTour)
     }
 }

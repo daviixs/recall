@@ -19,6 +19,7 @@ import {
 import { AppError, type AppEnv, unauthorized } from "../http/errors.js";
 import { validate } from "../http/validate.js";
 import { dummyPasswordCheck, hashPassword, verifyPassword } from "../security/crypto.js";
+import { recordEvent } from "../services/app-events.js";
 
 const CREDENTIAL_MAX_FAILURES = 5;
 const CREDENTIAL_WINDOW_MS = 15 * 60 * 1000;
@@ -65,6 +66,7 @@ authRoutes.post("/registrar", validate("json", credentialsSchema), async (c) => 
   }
 
   const tokens = await issueTokens(user.id);
+  recordEvent({ type: "register", userId: user.id });
   return c.json({ user, ...tokens }, 201);
 });
 
@@ -88,6 +90,7 @@ authRoutes.post("/login", validate("json", credentialsSchema), async (c) => {
 
   clearKey(limitKey);
   const tokens = await issueTokens(found.id);
+  recordEvent({ type: "login", userId: found.id });
   return c.json({ user: { id: found.id, email: found.email }, ...tokens });
 });
 

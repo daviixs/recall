@@ -43,6 +43,10 @@ struct PomodoroView: View {
     @State private var editingItemID: UUID?
     @State private var editTitle = ""
     @State private var editDetail = ""
+    @State private var composingColumn: StudyColumn?
+    @State private var newTitle = ""
+    @State private var newDetail = ""
+    @FocusState private var newTitleFocused: Bool
 
     private var queueableTasks: [StudyItem] {
         home.studyItems.filter { $0.column == .todo || $0.column == .doing }
@@ -361,7 +365,7 @@ struct PomodoroView: View {
                 HStack(alignment: .firstTextBaseline) {
                     DotMatrixText(text: "KANBAN", dot: 2.4, gap: 1.0, lit: Theme.accent)
                     Spacer(minLength: 12)
-                    Text("Arraste o card · ou toque em Focar")
+                    Text("＋ Nova · arraste · Focar")
                         .font(Theme.metaFont)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
@@ -380,6 +384,7 @@ struct PomodoroView: View {
     private func kanbanLane(_ column: StudyColumn) -> some View {
         let items = home.items(in: column)
         let highlighted = laneDropTarget == column
+        let isComposing = composingColumn == column
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(column.rawValue.uppercased())
@@ -389,11 +394,27 @@ struct PomodoroView: View {
                 Text("\(items.count)")
                     .font(Theme.metaFont)
                     .foregroundStyle(Theme.muted)
+                Button {
+                    beginCompose(in: column)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("Nova tarefa nesta coluna")
+            }
+
+            if isComposing {
+                composeForm(for: column)
             }
 
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    if items.isEmpty {
+                    if items.isEmpty && !isComposing {
                         Text(highlighted ? "Solte aqui" : "—")
                             .font(Theme.metaFont)
                             .foregroundStyle(highlighted ? Theme.accent : Theme.faint)
@@ -576,6 +597,7 @@ struct PomodoroView: View {
     }
 
     private func beginEdit(_ item: StudyItem) {
+        cancelCompose()
         editingItemID = item.id
         editTitle = item.title
         editDetail = item.detail == "Sem detalhe" ? "" : item.detail
@@ -595,5 +617,77 @@ struct PomodoroView: View {
             column: item.column
         )
         cancelEdit()
+    }
+
+    private func composeForm(for column: StudyColumn) -> some View {
+        let canSave = !newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 6) {
+            TextField("Título da tarefa", text: $newTitle)
+                .textFieldStyle(.plain)
+                .font(Theme.navFont)
+                .foregroundStyle(Theme.textPrimary)
+                .padding(8)
+                .background(Color.white.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .focused($newTitleFocused)
+                .onSubmit { saveCompose(to: column) }
+
+            TextField("Detalhe (opcional)", text: $newDetail)
+                .textFieldStyle(.plain)
+                .font(Theme.metaFont)
+                .foregroundStyle(Theme.muted)
+                .padding(8)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .onSubmit { saveCompose(to: column) }
+
+            HStack(spacing: 10) {
+                Button("Adicionar") { saveCompose(to: column) }
+                    .buttonStyle(.plain)
+                    .font(Theme.metaFont)
+                    .foregroundStyle(canSave ? Theme.accent : Theme.muted)
+                    .disabled(!canSave)
+                Button("Cancelar") { cancelCompose() }
+                    .buttonStyle(.plain)
+                    .font(Theme.metaFont)
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(8)
+        .background(Theme.accent.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Theme.accent.opacity(0.35), lineWidth: 1)
+        )
+    }
+
+    private func beginCompose(in column: StudyColumn) {
+        cancelEdit()
+        composingColumn = column
+        newTitle = ""
+        newDetail = ""
+        DispatchQueue.main.async {
+            newTitleFocused = true
+        }
+    }
+
+    private func cancelCompose() {
+        composingColumn = nil
+        newTitle = ""
+        newDetail = ""
+        newTitleFocused = false
+    }
+
+    private func saveCompose(to column: StudyColumn) {
+        guard let created = home.addStudyItem(
+            title: newTitle,
+            detail: newDetail,
+            column: column
+        ) else { return }
+        if column == .todo || column == .doing {
+            pomodoro.selectTask(created.id)
+        }
+        cancelCompose()
     }
 }

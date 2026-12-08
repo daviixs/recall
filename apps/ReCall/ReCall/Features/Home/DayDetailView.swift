@@ -17,9 +17,8 @@ struct DayDetailView: View {
     private var statusLabel: String {
         switch day.status {
         case .studied: "Dia com estudo"
-        case .missed: "Dia falhou"
+        case .missed, .empty: "Sem registro"
         case .today: "Hoje"
-        case .empty: "Sem registro"
         }
     }
 

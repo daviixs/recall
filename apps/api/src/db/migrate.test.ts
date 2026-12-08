@@ -68,7 +68,8 @@ describe("migrate v2", () => {
     const version = db.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    assert.equal(version.user_version, 2);
+    assert.equal(version.user_version, 3);
+    assert.ok(tableExists(db, "app_events"));
     assert.ok(columns(db, "study_items").includes("user_id"));
     assert.equal(count(db, "study_items"), 0);
     assert.equal(tableExists(db, "settings"), false);

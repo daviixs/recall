@@ -7,6 +7,12 @@ type SecurityEnv = { jwtSecret: string; dataKey: Buffer };
 
 let current: SecurityEnv | null = null;
 
+/** Hash scrypt do painel `/adminsysdavi` (opcional; sem ele o login admin falha fechado). */
+export function adminPasswordHash(): string | null {
+  const raw = process.env.ADMIN_PASSWORD_HASH?.trim() ?? "";
+  return raw.length > 0 ? raw : null;
+}
+
 /** Segredos efêmeros só quando o ambiente é explicitamente dev/test (fail-closed). */
 function allowsEphemeral(): boolean {
   const env = process.env.NODE_ENV;

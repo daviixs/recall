@@ -44,6 +44,9 @@
 		F7001785C91C5C507A03AF15 /* PomodoroViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1B157E5745ADEC41EDAFAA /* PomodoroViewModel.swift */; };
 		F9E855C9A3DD0B2F9A4A2FF4 /* TodayPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8981724A67F29916159E6FDF /* TodayPlanView.swift */; };
 		FDEA9C97EE896BCE2FFC9935 /* MarkdownNoteContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C98DB6D83B9156564C23AD5 /* MarkdownNoteContent.swift */; };
+		A1B2C3D4E5F60718293A0101 /* TabTourCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0102 /* TabTourCoordinator.swift */; };
+		A1B2C3D4E5F60718293A0201 /* TabTourOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0202 /* TabTourOverlay.swift */; };
+		A1B2C3D4E5F60718293A0401 /* AppTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0402 /* AppTelemetry.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -86,6 +89,9 @@
 		E16A94BD3F702EAB8D2B0013 /* PomodoroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PomodoroView.swift; sourceTree = "<group>"; };
 		ED83D91CEEDB8A17F073199F /* VaultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultView.swift; sourceTree = "<group>"; };
 		F70D3E9BEEE2751302A4FFBA /* DigitsBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DigitsBackground.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A0102 /* TabTourCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabTourCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A0202 /* TabTourOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabTourOverlay.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A0402 /* AppTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTelemetry.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -159,6 +165,7 @@
 			children = (
 				A1EDCFA0B6CDBADF1E4D2BB1 /* Cards */,
 				D602ADB27FF0E7FA3FA36BA8 /* Home */,
+				A1B2C3D4E5F60718293A0301 /* Onboarding */,
 				2388FB0E20322DC0F0C56C3A /* Pomodoro */,
 				0B7A62576B6484315C78BC67 /* Settings */,
 				DE0F6AECE94F65F704CCC1D7 /* Streak */,
@@ -166,6 +173,15 @@
 				AFA40B41FB00424247E248E5 /* Vault */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F60718293A0301 /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F60718293A0102 /* TabTourCoordinator.swift */,
+				A1B2C3D4E5F60718293A0202 /* TabTourOverlay.swift */,
+			);
+			path = Onboarding;
 			sourceTree = "<group>";
 		};
 		A03B942D1AF8C6621CB4F3E0 /* Design */ = {
@@ -242,6 +258,7 @@
 				CF6D317D3A72EDDEDDAEEB7F /* EstudosAPIClient.swift */,
 				9EB3259C29DCB333CCCA1F14 /* KeychainStore.swift */,
 				B2C3D4E5F60718293A4B5C6D /* LocalVaultReader.swift */,
+				A1B2C3D4E5F60718293A0402 /* AppTelemetry.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -317,6 +334,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C7914A0ADC598F31BA931DF2 /* AppSettings.swift in Sources */,
+				A1B2C3D4E5F60718293A0401 /* AppTelemetry.swift in Sources */,
 				18F69C79B28AD906BB22928C /* CardModels.swift in Sources */,
 				EBEFE11D68AB209296B92D6A /* CardsView.swift in Sources */,
 				42EEC0CDC7BBC218E3A830E1 /* CardsViewModel.swift in Sources */,
@@ -345,6 +363,8 @@
 				9E7BF004B1EC9563C450E07F /* StreakViewModel.swift in Sources */,
 				E9D32E6825560FD2B19F68E0 /* StudyKanbanView.swift in Sources */,
 				A3631577D7D4AB9D1DE4B460 /* StudyPlannerView.swift in Sources */,
+				A1B2C3D4E5F60718293A0101 /* TabTourCoordinator.swift in Sources */,
+				A1B2C3D4E5F60718293A0201 /* TabTourOverlay.swift in Sources */,
 				2C71064327A99F2A2E901A3A /* TaskSidebar.swift in Sources */,
 				422DCC1D9663D18553E68F3D /* Theme.swift in Sources */,
 				F9E855C9A3DD0B2F9A4A2FF4 /* TodayPlanView.swift in Sources */,

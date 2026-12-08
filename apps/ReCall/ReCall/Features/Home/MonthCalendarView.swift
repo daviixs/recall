@@ -36,7 +36,7 @@ struct MonthCalendarView: View {
 
                 HStack(spacing: 12) {
                     legend(Theme.accent, "OK")
-                    legend(Theme.accentDeep, "FALHOU")
+                    legend(Color.white.opacity(0.12), "SEM REGISTRO")
                     legend(Color.white.opacity(0.85), "HOJE")
                 }
             }
@@ -74,9 +74,10 @@ struct MonthCalendarView: View {
     private func foreground(for day: CalendarDay, selected: Bool) -> Color {
         if selected { return Theme.textPrimary }
         switch day.status {
-        case .studied, .missed: return Theme.midnight
+        case .studied: return Theme.midnight
         case .today: return .white
-        case .empty: return Theme.textPrimary.opacity(0.75)
+        // Passado sem estudo (e legado `missed` da API): mesmo look neutro/transparente.
+        case .empty, .missed: return Theme.textPrimary.opacity(0.75)
         }
     }
 
@@ -85,9 +86,9 @@ struct MonthCalendarView: View {
         if selected { return Theme.accent.opacity(0.35) }
         switch day.status {
         case .studied: return Theme.accent
-        case .missed: return Theme.accentDeep.opacity(0.9)
         case .today: return Theme.royal
-        case .empty: return Color.white.opacity(0.06)
+        // Passado sem estudo fica transparente como dia normal.
+        case .empty, .missed: return Color.white.opacity(0.06)
         }
     }
 

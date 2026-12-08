@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    var onRestartTabTour: (() -> Void)? = nil
 
     /// Estado da conexão com o provider de IA.
     private enum Connection: Equatable {
@@ -85,6 +86,15 @@ struct SettingsView: View {
                         Divider().overlay(Theme.hairline)
                         step(3, "Escolha o modelo")
                         modelStep
+                    }
+                }
+
+                sectionCard(title: "Ajuda") {
+                    Text("Percorre as 7 abas outra vez para lembrar o que cada uma faz.")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.muted)
+                    primaryButton("VER TOUR DE NOVO", disabled: onRestartTabTour == nil) {
+                        onRestartTabTour?()
                     }
                 }
             }
