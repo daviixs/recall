@@ -21,8 +21,10 @@ struct SettingsView: View {
     @State private var modelSearch = ""
     @State private var modelMessage: String?
     @State private var applyingModel = false
+    @State private var isLoggingOut = false
 
     private let api = EstudosAPIClient()
+    private var auth: AuthSession { AuthSession.shared }
 
     private let providerChoices = [
         "openrouter",
@@ -42,6 +44,28 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+
+                sectionCard(title: "Conta") {
+                    Text(auth.user?.email ?? "—")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(fieldBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Theme.hairline, lineWidth: 1)
+                        )
+
+                    primaryButton(isLoggingOut ? "SAINDO…" : "SAIR DA CONTA", disabled: isLoggingOut) {
+                        isLoggingOut = true
+                        Task {
+                            await auth.logout()
+                            isLoggingOut = false
+                        }
+                    }
+                }
 
                 sectionCard(title: "Pasta Estudos") {
                     HStack(spacing: 10) {
