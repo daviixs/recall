@@ -1,7 +1,7 @@
 import type { FlashCard, GradeResult, StudyNote } from "../../schemas/cards.js";
 import type { LlmRuntimeConfig } from "../config.js";
 import { chatCompletion } from "../openai-compatible.js";
-import { parseGradeResult, parsePackCards } from "../parse.js";
+import { parseGradeResult, parsePackCards, withPackRetry } from "../parse.js";
 import {
   gradeSystemPrompt,
   gradeUserPrompt,
@@ -63,7 +63,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     options?: GeneratePackOptions,
   ): Promise<GeneratePackResult> {
     const difficulty = options?.difficulty ?? 1;
-    const raw = await chatCompletion({
+    const cards = await withPackRetry(async () => parsePackCards(await chatCompletion({
       provider: this.info.id,
       baseUrl: this.baseUrl(),
       apiKey: this.apiKey(),
@@ -82,10 +82,10 @@ export class OpenAiCompatibleProvider implements LlmProvider {
           unknown
         >,
       },
-    });
+    })));
 
     return {
-      cards: parsePackCards(raw),
+      cards,
       model: this.model(),
       provider: this.info.id,
     };

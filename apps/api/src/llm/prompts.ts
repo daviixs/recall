@@ -13,11 +13,13 @@ import {
 export function packSystemPrompt(difficulty: PackDifficulty = 1): string {
   return [
     "Voce gera cartoes de estudo a partir de notas Markdown.",
-    `Produza exatamente ${LLM_PACK.openCount} perguntas abertas (kind=open, options=[]) e ${LLM_PACK.closedCount} fechadas (kind=closed, exatamente 4 options; referenceAnswer deve ser uma das options).`,
+    `Produza exatamente ${LLM_PACK.totalCount} cartoes, nesta ordem: cards[0], cards[1] e cards[2] com kind=open (options=[]); cards[3] e cards[4] com kind=closed (exatamente 4 options).`,
+    `Confira antes de responder: ${LLM_PACK.openCount} abertas + ${LLM_PACK.closedCount} fechadas = ${LLM_PACK.totalCount} cartoes.`,
+    "Nas fechadas, referenceAnswer deve ser copiado caractere por caractere de uma das options.",
     "Perguntas em portugues, ancoradas no conteudo das notas do usuario.",
     difficultyGuide(difficulty),
     "A dificuldade deve ser sobre o material estudado — nao perguntas genericas nem trivia externa.",
-    "Gabarito curto e objetivo para correcao.",
+    "Todo cartao precisa de referenceAnswer preenchido, inclusive as abertas: gabarito de 1 a 2 frases, tirado da nota.",
     "Nao invente fatos que nao estejam na nota.",
   ].join("\n");
 }
@@ -50,7 +52,9 @@ export function gradeUserPrompt(card: FlashCard, userAnswer: string): string {
   return [
     `Tipo: ${card.kind}`,
     `Pergunta: ${card.question}`,
-    `Gabarito: ${card.referenceAnswer}`,
+    card.referenceAnswer.trim()
+      ? `Gabarito: ${card.referenceAnswer}`
+      : "Gabarito: (nao informado — avalie pelo conhecimento correto sobre o tema da pergunta)",
     card.kind === "closed"
       ? `Opcoes: ${JSON.stringify(card.options)}`
       : null,
