@@ -8,12 +8,51 @@ enum EstudosAPIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidURL: "URL da API invalida."
-        case .http(let code, let body): "API \(code): \(body)"
-        case .decoding(let err): "JSON invalido: \(err.localizedDescription)"
-        case .emptyBody: "Resposta vazia da API."
+        case .invalidURL:
+            return "URL da API invalida."
+        case .http(_, let body):
+            return Self.apiMessage(from: body) ?? "Não foi possível falar com o servidor."
+        case .decoding(let err):
+            return "JSON invalido: \(err.localizedDescription)"
+        case .emptyBody:
+            return "Resposta vazia da API."
         }
     }
+
+    /// Extrai `error.message` do envelope da API, se existir.
+    static func apiMessage(from body: String) -> String? {
+        guard let data = body.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = json["error"] as? [String: Any],
+              let message = error["message"] as? String,
+              !message.isEmpty
+        else { return nil }
+        return message
+    }
+}
+
+// MARK: - Auth
+
+struct APIAuthUser: Decodable {
+    var id: String
+    var email: String
+}
+
+struct APIAuthSession: Decodable {
+    var user: APIAuthUser
+    var accessToken: String
+    var refreshToken: String
+    var expiresIn: Int
+}
+
+struct APIAuthTokens: Decodable {
+    var accessToken: String
+    var refreshToken: String
+    var expiresIn: Int
+}
+
+struct APIMeResponse: Decodable {
+    var user: APIAuthUser
 }
 
 // MARK: - Cards / LLM / Vault
@@ -310,6 +349,28 @@ final class EstudosAPIClient {
         self.encoder = JSONEncoder()
     }
 
+    // MARK: Auth
+
+    func register(email: String, senha: String) async throws -> APIAuthSession {
+        try await postPublic("/api/auth/registrar", body: ["email": email, "senha": senha])
+    }
+
+    func login(email: String, senha: String) async throws -> APIAuthSession {
+        try await postPublic("/api/auth/login", body: ["email": email, "senha": senha])
+    }
+
+    func refreshSession(refreshToken: String) async throws -> APIAuthTokens {
+        try await postPublic("/api/auth/refresh", body: ["refreshToken": refreshToken])
+    }
+
+    func logout(refreshToken: String) async throws {
+        try await postPublicNoContent("/api/auth/logout", body: ["refreshToken": refreshToken])
+    }
+
+    func fetchMe() async throws -> APIMeResponse {
+        try await get("/api/auth/me")
+    }
+
     // MARK: Cards / LLM
 
     func fetchLibrary() async throws -> APICardsLibrary {
@@ -577,41 +638,58 @@ final class EstudosAPIClient {
     // MARK: HTTP
 
     private func get<T: Decodable>(_ path: String) async throws -> T {
-        let request = try makeRequest(path: path, method: "GET", body: Optional<Data>.none)
-        return try await send(request)
+        let request = try await makeRequest(path: path, method: "GET", body: Optional<Data>.none, authorized: true)
+        return try await send(request, allowRefreshRetry: true)
     }
 
     private func post<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
         let data = try encoder.encode(body)
-        let request = try makeRequest(path: path, method: "POST", body: data)
-        return try await send(request)
+        let request = try await makeRequest(path: path, method: "POST", body: data, authorized: true)
+        return try await send(request, allowRefreshRetry: true)
+    }
+
+    private func postPublic<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
+        let data = try encoder.encode(body)
+        let request = try await makeRequest(path: path, method: "POST", body: data, authorized: false)
+        return try await send(request, allowRefreshRetry: false)
+    }
+
+    private func postPublicNoContent<B: Encodable>(_ path: String, body: B) async throws {
+        let data = try encoder.encode(body)
+        let request = try await makeRequest(path: path, method: "POST", body: data, authorized: false)
+        try await sendNoContent(request)
     }
 
     private func postEmpty<T: Decodable>(_ path: String) async throws -> T {
-        let request = try makeRequest(path: path, method: "POST", body: Data())
+        let request = try await makeRequest(path: path, method: "POST", body: Data(), authorized: true)
         var mutable = request
         mutable.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return try await send(mutable)
+        return try await send(mutable, allowRefreshRetry: true)
     }
 
     private func patch<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
         let data = try encoder.encode(body)
-        let request = try makeRequest(path: path, method: "PATCH", body: data)
-        return try await send(request)
+        let request = try await makeRequest(path: path, method: "PATCH", body: data, authorized: true)
+        return try await send(request, allowRefreshRetry: true)
     }
 
     private func delete<T: Decodable>(_ path: String) async throws -> T {
-        let request = try makeRequest(path: path, method: "DELETE", body: Optional<Data>.none)
-        return try await send(request)
+        let request = try await makeRequest(path: path, method: "DELETE", body: Optional<Data>.none, authorized: true)
+        return try await send(request, allowRefreshRetry: true)
     }
 
     private func delete<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
         let data = try encoder.encode(body)
-        let request = try makeRequest(path: path, method: "DELETE", body: data)
-        return try await send(request)
+        let request = try await makeRequest(path: path, method: "DELETE", body: data, authorized: true)
+        return try await send(request, allowRefreshRetry: true)
     }
 
-    private func makeRequest(path: String, method: String, body: Data?) throws -> URLRequest {
+    private func makeRequest(
+        path: String,
+        method: String,
+        body: Data?,
+        authorized: Bool
+    ) async throws -> URLRequest {
         guard let url = URL(string: path, relativeTo: settings.apiBaseURLValue)?.absoluteURL else {
             throw EstudosAPIError.invalidURL
         }
@@ -622,15 +700,25 @@ final class EstudosAPIClient {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
+        if authorized, let token = KeychainStore.loadAuthAccessToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         request.timeoutInterval = 60
         return request
     }
 
-    private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+    private func send<T: Decodable>(_ request: URLRequest, allowRefreshRetry: Bool) async throws -> T {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw EstudosAPIError.emptyBody
         }
+
+        if http.statusCode == 401, allowRefreshRetry {
+            if let retried: T = try await retryAfterRefresh(request) {
+                return retried
+            }
+        }
+
         guard (200..<300).contains(http.statusCode) else {
             let text = String(data: data, encoding: .utf8) ?? ""
             throw EstudosAPIError.http(http.statusCode, text)
@@ -639,6 +727,40 @@ final class EstudosAPIClient {
             return try decoder.decode(T.self, from: data)
         } catch {
             throw EstudosAPIError.decoding(error)
+        }
+    }
+
+    private func sendNoContent(_ request: URLRequest) async throws {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw EstudosAPIError.emptyBody
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let text = String(data: data, encoding: .utf8) ?? ""
+            throw EstudosAPIError.http(http.statusCode, text)
+        }
+    }
+
+    private func retryAfterRefresh<T: Decodable>(_ request: URLRequest) async throws -> T? {
+        do {
+            let token = try await AuthSession.shared.refreshedAccessToken()
+            var retry = request
+            retry.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await session.data(for: retry)
+            guard let http = response as? HTTPURLResponse else {
+                throw EstudosAPIError.emptyBody
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                if http.statusCode == 401 {
+                    await AuthSession.shared.clearLocalSession()
+                }
+                let text = String(data: data, encoding: .utf8) ?? ""
+                throw EstudosAPIError.http(http.statusCode, text)
+            }
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            await AuthSession.shared.clearLocalSession()
+            throw error
         }
     }
 }
