@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    let userId: String
     @State private var viewModel = HomeViewModel()
     @State private var pomodoro = PomodoroViewModel()
     @State private var streak = StreakViewModel()
@@ -48,7 +49,7 @@ struct HomeView: View {
         .animation(.easeOut(duration: 0.2), value: tabTour.isActive)
         .onAppear {
             // Tour no primeiro frame — não espera a rede.
-            tabTour.startIfNeeded(hasCompleted: settings.hasCompletedTabTour)
+            tabTour.startIfNeeded(hasCompleted: settings.hasCompletedTabTour(userId: userId))
             if tabTour.isActive {
                 sidebarSelection = tabTour.currentItem
             }
@@ -103,7 +104,7 @@ struct HomeView: View {
     }
 
     private func finishTabTour() {
-        settings.hasCompletedTabTour = true
+        settings.markTabTourCompleted(userId: userId)
         sidebarSelection = .home
     }
 
@@ -207,6 +208,6 @@ struct HomeView: View {
 }
 
 #Preview {
-    HomeView()
+    HomeView(userId: "preview")
         .frame(width: 1120, height: 860)
 }

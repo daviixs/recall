@@ -43,9 +43,17 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(lastVaultDayFolder, forKey: Keys.lastVaultDayFolder) }
     }
 
-    /// Tour das abas no primeiro arranque já concluído.
-    var hasCompletedTabTour: Bool {
-        didSet { UserDefaults.standard.set(hasCompletedTabTour, forKey: Keys.hasCompletedTabTour) }
+    /// Tour das abas é por conta: cada usuário novo vê o tour no 1º acesso.
+    func hasCompletedTabTour(userId: String) -> Bool {
+        UserDefaults.standard.bool(forKey: Self.tabTourKey(userId))
+    }
+
+    func markTabTourCompleted(userId: String) {
+        UserDefaults.standard.set(true, forKey: Self.tabTourKey(userId))
+    }
+
+    private static func tabTourKey(_ userId: String) -> String {
+        "\(Keys.hasCompletedTabTour).\(userId)"
     }
 
     static let defaultAPIBaseURL = "https://api.recall.davixs.com.br"
@@ -63,6 +71,7 @@ final class AppSettings {
         self.llmModels = (defaults.dictionary(forKey: Keys.llmModels) as? [String: String]) ?? [:]
         self.vaultPath = defaults.string(forKey: Keys.vaultPath) ?? ""
         self.lastVaultDayFolder = defaults.string(forKey: Keys.lastVaultDayFolder) ?? ""
-        self.hasCompletedTabTour = defaults.bool(forKey: Keys.hasCompletedTabTour)
+        // Flag antiga era global (por Mac); agora é por usuário.
+        defaults.removeObject(forKey: Keys.hasCompletedTabTour)
     }
 }
