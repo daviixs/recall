@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://recall.davixs.com.br"><b>recall.davixs.com.br</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/daviixs/recall/releases/download/v0.1.3/ReCall-0.1.3.dmg"><b>Baixar ReCall 0.1.3 (macOS)</b></a>
+  <a href="https://github.com/daviixs/recall/releases/download/v0.1.4/ReCall-0.1.4.dmg"><b>Baixar ReCall 0.1.4 (macOS)</b></a>
 </p>
 
 <p align="center">
@@ -48,7 +48,7 @@ Você escreve notas `.md` em pastas por dia no vault (`ESTUDOS/DD-MM-YY`). O ReC
 
 Não precisa rodar backend local. A API já está em [api.recall.davixs.com.br](https://api.recall.davixs.com.br).
 
-1. **Baixe o DMG** — [ReCall 0.1.3](https://github.com/daviixs/recall/releases/download/v0.1.3/ReCall-0.1.3.dmg) (ou a [última release](https://github.com/daviixs/recall/releases/latest)).
+1. **Baixe o DMG** — [ReCall 0.1.4](https://github.com/daviixs/recall/releases/download/v0.1.4/ReCall-0.1.4.dmg) (ou a [última release](https://github.com/daviixs/recall/releases/latest)).
 2. **Instale** — abra o DMG e arraste `ReCall.app` para **Applications**.
 3. **API key** — abra o app → **Ajustes** → escolha o provider (default **OpenRouter**) → cole a key → **Guardar no Keychain**.
 4. **Vault** — em **Ajustes**, aponte a raiz da pasta `ESTUDOS/` (subpastas `DD-MM-YY` ou `DD-MM-YYYY` com os `.md` do dia).
