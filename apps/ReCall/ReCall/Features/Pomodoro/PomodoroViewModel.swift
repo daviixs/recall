@@ -239,6 +239,8 @@ final class PomodoroViewModel {
     private func tick(home: HomeViewModel?) {
         guard isRunning else { return }
         guard remainingSeconds > 0 else {
+            // Acabou o tempo (não toca ao pular manualmente).
+            PomodoroBell.ring()
             if let home {
                 skip(home: home)
             } else {

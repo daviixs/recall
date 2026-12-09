@@ -49,6 +49,7 @@
 		A1B2C3D4E5F60718293A0401 /* AppTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0402 /* AppTelemetry.swift */; };
 		A1B2C3D4E5F60718293A0501 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0502 /* AuthSession.swift */; };
 		A1B2C3D4E5F60718293A0601 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0602 /* AuthView.swift */; };
+		A1B2C3D4E5F60718293A0801 /* PomodoroBell.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0802 /* PomodoroBell.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -96,6 +97,7 @@
 		A1B2C3D4E5F60718293A0502 /* AuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSession.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A0602 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A0402 /* AppTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTelemetry.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A0802 /* PomodoroBell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PomodoroBell.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -271,6 +273,7 @@
 				A1B2C3D4E5F60718293A0502 /* AuthSession.swift */,
 				CF6D317D3A72EDDEDDAEEB7F /* EstudosAPIClient.swift */,
 				9EB3259C29DCB333CCCA1F14 /* KeychainStore.swift */,
+				A1B2C3D4E5F60718293A0802 /* PomodoroBell.swift */,
 				B2C3D4E5F60718293A4B5C6D /* LocalVaultReader.swift */,
 				A1B2C3D4E5F60718293A0402 /* AppTelemetry.swift */,
 			);
@@ -351,6 +354,7 @@
 				A1B2C3D4E5F60718293A0401 /* AppTelemetry.swift in Sources */,
 				A1B2C3D4E5F60718293A0501 /* AuthSession.swift in Sources */,
 				A1B2C3D4E5F60718293A0601 /* AuthView.swift in Sources */,
+				A1B2C3D4E5F60718293A0801 /* PomodoroBell.swift in Sources */,
 				18F69C79B28AD906BB22928C /* CardModels.swift in Sources */,
 				EBEFE11D68AB209296B92D6A /* CardsView.swift in Sources */,
 				42EEC0CDC7BBC218E3A830E1 /* CardsViewModel.swift in Sources */,
